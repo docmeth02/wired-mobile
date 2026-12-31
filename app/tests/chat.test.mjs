@@ -238,6 +238,40 @@ test("changes the topic", using({}, async ({ page, bouncer, world }) => {
 	await page.locator(".topic").waitFor({ state: "detached" });
 }));
 
+/// Safari moves the visible part for its keyboard, which Chrome doesn't.
+const moveView = (page, view) => page.evaluate(view => {
+	for (const [name, value] of Object.entries(view)) Object.defineProperty(visualViewport, name, { get: () => value, configurable: true });
+
+	visualViewport.dispatchEvent(new Event("scroll"));
+}, view);
+const topOfPage = page => page.evaluate(() => document.querySelector(".shell").getBoundingClientRect().top);
+
+test("the page follows the keyboard of Safari, and stays where it is without one", using({}, async ({ page }) => {
+	await field(page).click();
+	await moveView(page, { height: 500, offsetTop: 300 });
+	assert.equal(await topOfPage(page), 300);
+
+	// The keyboard is put away, but the field is still in use, as on an iPad.
+	await moveView(page, { height: 844, offsetTop: 60 });
+	assert.equal(await topOfPage(page), 0);
+
+	// Turned while writing, so the height without a keyboard isn't known.
+	await moveView(page, { width: 844, height: 180, offsetTop: 140 });
+	await moveView(page, { width: 844, height: 180, offsetTop: 150 });
+	assert.equal(await topOfPage(page), 150);
+
+	await page.evaluate(() => document.activeElement.blur());
+	await moveView(page, { width: 390, height: 844, offsetTop: 0 });
+	assert.equal(await topOfPage(page), 0);
+
+	// iOS 16 lets it be dragged then.
+	await moveView(page, { offsetTop: 60 });
+	assert.equal(await topOfPage(page), 0);
+	await page.getByRole("button", { name: "More" }).click();
+	await moveView(page, { offsetTop: -60 });
+	assert.equal(await topOfPage(page), 0);
+}));
+
 test("with a keyboard, Return sends and Shift makes a new line", using({ device: computer }, async ({ page, bouncer }) => {
 	await field(page).click();
 	await page.keyboard.type("one");
