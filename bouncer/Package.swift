@@ -50,7 +50,11 @@ if let iroh {
 if let client {
 	let core = Target.Dependency.product(name: "WiredCore", package: "client")
 	// The same as in the package of the client, because whoever uses its module reads the headers of libwired as well.
+	#if os(Windows)
+	let headers = ["-I\(client)/wired/libwired/windows"]
+	#else
 	let headers = ["-I\(libwired)/libwired/include", "-DWI_SSL", "-DWI_PTHREADS", "-DWI_RSA", "-DWI_DIGESTS", "-DWI_CIPHERS"]
+	#endif
 	let settings: [SwiftSetting] = [.unsafeFlags(headers.flatMap { ["-Xcc", $0] })]
 
 	package.dependencies.append(.package(name: "client", path: client))
