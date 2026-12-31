@@ -37,6 +37,13 @@ enum Command: Codable {
 
 			return phones.isEmpty ? "No phone is paired." : phones.map(\.line).joined(separator: "\n")
 		case .remove(let id):
+			// It is not in the list any more, but it was not stored.
+			if let phone = await gateway.unstoredRemovals.first(where: { $0.key.uuidString.hasPrefix(id.uppercased()) }), !id.isEmpty {
+				try await gateway.removePhone(phone.key)
+
+				return "\(phone.value) was removed."
+			}
+
 			let phone = try await Self.phone(id, of: gateway)
 
 			try await gateway.removePhone(phone.id)

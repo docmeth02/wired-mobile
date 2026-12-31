@@ -51,6 +51,9 @@ public actor Gateway {
 
 	var identity: Identity
 	var devices: [Device]
+	/// The names of phones that were removed, while the list on the disk still has them.
+	public internal(set) var unstoredRemovals: [UUID: String] = [:]
+	var removalWork: Task<Void, Never>?
 	var phones: [Device.ID: Phone] = [:]
 	var code: PairingCode?
 	var usedCodes: [UsedCode] = []
@@ -185,6 +188,7 @@ public actor Gateway {
 		markerWork?.cancel()
 		uploadWork?.cancel()
 		storeMarkers()
+		removalWork?.cancel()
 		storeLastUse()
 		phones.values.flatMap(\.openLines).forEach { $0.close() }
 		ways.dismissAll()
@@ -206,6 +210,12 @@ public actor Gateway {
 		}
 
 		await finishDelivery()
+
+		// There may be space on the disk by now.
+		if !unstoredRemovals.isEmpty { storeLastUse() }
+
+		for name in unstoredRemovals.values { log("\(name) was removed, but this could not be stored. It is back after the next start.") }
+
 		isFinished = true
 	}
 

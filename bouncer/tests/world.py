@@ -79,12 +79,18 @@ class Relay(Program):
     """The relay as it runs at Cloudflare."""
 
     def __init__(self):
-        self.port = free_port()
         self.home = tempfile.TemporaryDirectory()
-        super().__init__(["node", "/phone/node_modules/wrangler/bin/wrangler.js", "dev", "--cwd", "/relay", "--port", str(self.port), "--ip", "127.0.0.1", "--local",
-                          "--inspector-port", str(free_port()), "--persist-to", self.home.name, "--show-interactive-dev-session=false"],
-                         HOME=self.home.name, WRANGLER_SEND_METRICS="false", CI="1", mixed=True)
-        self.find(lambda line: "Ready on" in line, "the relay", timeout=60)
+        # Somebody else can take a free port before the relay does.
+        for _ in range(3):
+            self.port = free_port()
+            super().__init__(["node", "/phone/node_modules/wrangler/bin/wrangler.js", "dev", "--cwd", "/relay", "--port", str(self.port), "--ip", "127.0.0.1", "--local",
+                              "--inspector-port", str(free_port()), "--persist-to", self.home.name, "--show-interactive-dev-session=false"],
+                             HOME=self.home.name, WRANGLER_SEND_METRICS="false", CI="1", mixed=True)
+            line, _ = self.find(lambda line: "Ready on" in line or "Address already in use" in line, "the relay", timeout=60)
+            if "Ready on" in line:
+                return
+            self.close()
+        raise AssertionError("The relay has found no free port.")
 
 
 class Proxy:

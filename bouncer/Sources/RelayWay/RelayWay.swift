@@ -56,6 +56,9 @@ public struct RelayWay: Sendable {
 		while !Task.isCancelled {
 			let start = ContinuousClock.now
 
+			// It may have been wanted right after a pause.
+			if isUnwanted { failures = 0 }
+
 			present.withLock { $0 = (false, nil) }
 
 			let wasOpen = await connect {

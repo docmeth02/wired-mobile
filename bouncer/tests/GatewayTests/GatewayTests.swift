@@ -108,6 +108,26 @@ struct GatewayTests {
 		#expect(await world.gateway.connecting.isEmpty)
 	}
 
+	/// Otherwise it would be back after a crash, while the user believes that it is gone.
+	@Test func removingAPhoneAgainIsHonestIfItCouldNotBeStored() async throws {
+		let phone = try await world.pair(), other = try await world.pair()
+		let obstacle = world.folder.appendingPathComponent("devices.sealed.new")
+
+		try FileManager.default.createDirectory(at: obstacle, withIntermediateDirectories: false)
+		await #expect(throws: (any Error).self) { try await world.gateway.removePhone(phone.device) }
+		// It is locked out all the same.
+		#expect(await world.gateway.pairedPhones.map(\.id) == [other.device])
+		#expect(try world.storedDevices().count == 2)
+		await #expect(throws: (any Error).self) { try await world.gateway.removePhone(phone.device) }
+		#expect(try world.storedDevices().count == 2)
+		#expect(await Array(world.gateway.unstoredRemovals.keys) == [phone.device])
+		try FileManager.default.removeItem(at: obstacle)
+		#expect(try await world.gateway.removePhone(phone.device))
+		#expect(try world.storedDevices().map(\.id) == [other.device])
+		#expect(await world.gateway.unstoredRemovals.isEmpty)
+		#expect(try await !world.gateway.removePhone(phone.device))
+	}
+
 	@Test func relayHearsOfAPhoneBeforeTheAnswer() async throws {
 		let passes = Locked<[[String]]>([])
 

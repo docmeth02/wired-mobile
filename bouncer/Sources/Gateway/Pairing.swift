@@ -89,6 +89,7 @@ extension Gateway {
 	func store(_ devices: [Device]) throws {
 		try save(devices, as: .devices)
 		self.devices = devices
+		unstoredRemovals = [:]
 	}
 
 	func listDevices(for asking: Device.ID? = nil) -> [DeviceBody] {
@@ -118,15 +119,26 @@ extension Gateway {
 	}
 
 	/// Locks it out at once, also if that can't be stored. Then it throws in the end, as the phone would be back after the next start.
-	/// Returns whether it was there.
+	/// It is tried again each minute, and when this is called once more. Returns whether it was there.
 	@discardableResult
 	public func removePhone(_ id: UUID) throws -> Bool {
-		guard let device = devices.first(where: { $0.id == id }) else { return false }
+		guard let device = devices.first(where: { $0.id == id }) else {
+			guard unstoredRemovals[id] != nil else { return false }
+
+			try store(devices)
+
+			return true
+		}
 
 		let others = devices.filter { $0.id != id }
-		let result = Result { try save(others, as: .devices) }
+		let result = Result { try store(others) }
 
-		devices = others
+		if case .failure = result {
+			devices = others
+
+			unstoredRemovals[id] = device.name
+			storeRemovalsLater()
+		}
 
 		let lines = phones.removeValue(forKey: id)?.openLines ?? []
 
@@ -148,6 +160,27 @@ extension Gateway {
 		try result.get()
 
 		return true
+	}
+
+	private func storeRemovalsLater() {
+		guard removalWork == nil else { return }
+
+		removalWork = Task {
+			defer { removalWork = nil }
+
+			while !unstoredRemovals.isEmpty {
+				await Task.pause(for: .seconds(60))
+
+				guard !unstoredRemovals.isEmpty, !Task.isCancelled else { return }
+
+				do {
+					try store(devices)
+					log("The list without the removed phones is stored now.")
+				} catch {
+					logRarely("The list without the removed phones could not be stored: \(error)")
+				}
+			}
+		}
 	}
 
 	func noteUse(of id: Device.ID) {

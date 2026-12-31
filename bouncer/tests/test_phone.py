@@ -537,15 +537,39 @@ class MailboxTest(MailboxTestCase):
                 pass    # it is full now
         return filler
 
-    @unittest.skipUnless(os.path.ismount("/small"), "needs a small disk")
-    def test_removed_on_full_disk(self):
-        """The phone is locked out all the same, and whoever has removed it hears that it could not be stored."""
+    def remove_on_full_disk(self):
+        """Returns the id of the phone that was removed, and the file that can be emptied again."""
         self.start_two(disk="/small")
-        self.fill_disk()
+        filler = self.fill_disk()
         id = next(line.split()[0] for line in self.box.run("devices").stdout.splitlines() if "First" in line)
         self.assertNotIn("was removed", self.box.run("remove", id).stdout)
         self.first.wait(lambda line: "rejected" in line, "the end", timeout=30)
         self.assertNotIn("First", self.box.run("devices").stdout)
+        return id, filler
+
+    def assert_stays_removed(self):
+        self.box.kill()
+        self.box.start()
+        self.assertNotIn("First", self.box.run("devices").stdout)
+        self.assertIn("Second", self.box.run("devices").stdout)
+
+    @unittest.skipUnless(os.path.ismount("/small"), "needs a small disk")
+    def test_removed_on_full_disk(self):
+        """The phone is locked out all the same, and whoever has removed it hears that it could not be stored, until it is."""
+        id, filler = self.remove_on_full_disk()
+        self.assertNotIn("was removed", self.box.run("remove", id).stdout)
+        os.truncate(filler, 0)
+        self.assertEqual("First was removed.\n", self.box.run("remove", id).stdout)
+        self.assertIn("no phone with this id", self.box.run("remove", id).stderr)
+        self.assert_stays_removed()
+
+    @unittest.skipUnless(os.path.ismount("/small"), "needs a small disk")
+    def test_removal_is_stored_later(self):
+        """Also if nobody asks for it again."""
+        _, filler = self.remove_on_full_disk()
+        os.truncate(filler, 0)
+        self.box.program.find(lambda line: "without the removed phones is stored" in line, "the next try", timeout=70)
+        self.assert_stays_removed()
 
     @unittest.skipUnless(os.path.ismount("/small"), "needs a small disk")
     def test_full_disk(self):
