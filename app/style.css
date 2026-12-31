@@ -376,6 +376,11 @@ button:disabled, button[aria-disabled="true"] {
 	display: none;
 }
 
+/* On its side, a phone has only room for the field and some lines above its keyboard, not for the header and the banner as well. */
+[data-low] .column:has(> .composer) > :nth-child(-n + 2) {
+	display: none;
+}
+
 .sidebar, .people-aside {
 	display: none;
 }

@@ -272,6 +272,35 @@ test("the page follows the keyboard of Safari, and stays where it is without one
 	assert.equal(await topOfPage(page), 0);
 }));
 
+test("the phone can be turned while the user writes", using({ device: { ...phone, viewport: { width: 375, height: 812 } } }, async ({ page }) => {
+	const bottomOf = selector => page.locator(selector).evaluate(node => node.getBoundingClientRect().bottom);
+	const heightOf = selector => page.locator(selector).evaluate(node => node.getBoundingClientRect().height);
+
+	await field(page).click();
+	await moveView(page, { width: 375, height: 477, offsetTop: 0 });
+	assert.equal(await bottomOf(".composer"), 477);
+
+	// The keyboard of Safari leaves the page as high as it was, so only little can be seen.
+	await page.setViewportSize({ width: 812, height: 375 });
+	await moveView(page, { width: 812, height: 130 });
+	await page.locator(".tab-bar").waitFor({ state: "hidden" });
+	assert.equal(await bottomOf(".composer"), 130);
+	assert.ok(await heightOf(".transcript") > 50);
+
+	// Turned back with the keyboard, and Safari says nothing any more after an old height.
+	await page.setViewportSize({ width: 375, height: 812 });
+	await moveView(page, { width: 375, height: 270 });
+	await page.evaluate(() => Object.defineProperty(visualViewport, "height", { get: () => 477, configurable: true }));
+	await page.clock.runFor(1_000);
+	assert.equal(await bottomOf(".composer"), 477);
+
+	// The same when the keyboard goes away with it.
+	await moveView(page, { height: 270 });
+	await page.evaluate(() => document.activeElement.blur());
+	await page.clock.runFor(1_000);
+	assert.equal(await bottomOf(".tab-bar"), 812);
+}));
+
 test("with a keyboard, Return sends and Shift makes a new line", using({ device: computer }, async ({ page, bouncer }) => {
 	await field(page).click();
 	await page.keyboard.type("one");

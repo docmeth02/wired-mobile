@@ -2,6 +2,10 @@
 
 /// Bars of the browser come and go as well, but none is as high as a keyboard.
 const smallestKeyboard = 120;
+/// Below this, there is only room for the field and a few lines, as on a phone that lies on its side.
+const smallestPage = 260;
+/// In milliseconds. After the phone was turned, Safari of iOS 16 says the old height first, and nothing when it has the new one.
+const looksAgain = [100, 400, 1000];
 const hasFinger = matchMedia("(pointer: coarse)");
 const isWriting = () => document.activeElement?.matches("input, textarea, [contenteditable]") ?? false;
 
@@ -10,6 +14,7 @@ export function followKeyboard() {
 	const { visualViewport: view } = window;
 	/// The height without a keyboard, by the width, as the phone can be turned.
 	const heights = new Map();
+	let timers = [];
 
 	const update = () => {
 		const { width, height, offsetTop, scale } = view;
@@ -17,20 +22,30 @@ export function followKeyboard() {
 		// The user has made a part of the page larger.
 		if (scale > 1.01) return;
 
-		const known = heights.get(width);
-		const highest = Math.max(known ?? 0, height);
-		const hidden = highest - height;
+		// The keyboard of Safari leaves the height of the page as it is.
+		const full = Math.max(isWriting() && heights.get(width) || root.clientHeight, height);
+		const hidden = isWriting() ? full - height : 0;
+		const hasKeyboard = hasFinger.matches && hidden > smallestKeyboard;
 
-		// Turned while writing, the height is the one with a keyboard.
-		if (known || !isWriting()) heights.set(width, highest);
+		if (!isWriting()) heights.set(width, full);
 
-		root.style.setProperty("--height", `${height}px`);
+		// Without a field in use there is no keyboard, whatever Safari says.
+		root.style.setProperty("--height", `${isWriting() ? height : full}px`);
 		// Safari of iOS 16 lets the page be dragged after the keyboard is gone. Following that would move it against the finger.
-		root.style.setProperty("--top", `${isWriting() && (hidden || !known) ? offsetTop : 0}px`);
-		root.toggleAttribute("data-keyboard", hasFinger.matches && hidden > smallestKeyboard);
+		root.style.setProperty("--top", `${hidden ? offsetTop : 0}px`);
+		root.toggleAttribute("data-keyboard", hasKeyboard);
+		root.toggleAttribute("data-low", hasKeyboard && height < smallestPage);
+	};
+	const updateSoon = () => {
+		timers.forEach(clearTimeout);
+		timers = looksAgain.map(time => setTimeout(update, time));
 	};
 
 	view.addEventListener("resize", update);
 	view.addEventListener("scroll", update);
+	addEventListener("resize", updateSoon);
+	addEventListener("orientationchange", updateSoon);
+	// Not at once, as the next field can get the focus.
+	addEventListener("focusout", updateSoon);
 	update();
 }
