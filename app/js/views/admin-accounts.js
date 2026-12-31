@@ -84,10 +84,12 @@ export class AccountsPage extends AdminPage {
 
 		const found = (part === "user" ? users : groups).filter(name => name.toLowerCase().includes(search));
 		const shown = found.slice(0, this.shownCount);
-		const online = Map.groupBy(this.access.model.peopleOf(server), ({ login }) => login);
+		const online = new Map();
+
+		this.access.model.peopleOf(server).forEach(({ login }) => online.set(login, (online.get(login) ?? 0) + 1));
 
 		show(this.content, "list", () => [this.rows, this.foot]);
-		showList(this.rows, shown.map(name => ({ key: `${part} ${name}`, name, detail: part === "user" ? texts.accountDetail(this.groups.get(name), online.get(name)?.length ?? 0) : undefined })), item => this.buildAccount(item));
+		showList(this.rows, shown.map(name => ({ key: `${part} ${name}`, name, detail: part === "user" ? texts.accountDetail(this.groups.get(name), online.get(name) ?? 0) : undefined })), item => this.buildAccount(item));
 		show(this.foot, [found.length - shown.length, found.length === 0, isCut], () => [
 			found.length > shown.length && element("button", { class: "button plain", type: "button", onclick: () => {
 				this.shownCount += partLength;

@@ -29,6 +29,19 @@ export async function wait(find, what, limit = 10_000) {
 	throw new Error(`Waited too long for ${what}.`);
 }
 
+/// What came after Safari 16.4, the oldest that the app is for. Without it, Chrome shows as well when the app needs something newer.
+function forgetNewer() {
+	const newer = [
+		[Map, "groupBy"], [Object, "groupBy"], [Promise, "withResolvers"], [Promise, "try"], [Array, "fromAsync"], [URL, "canParse"], [URL, "parse"], [AbortSignal, "any"],
+		[Uint8Array, "fromBase64"], [Uint8Array, "fromHex"], [Uint8Array.prototype, "toBase64"], [Uint8Array.prototype, "toHex"], [RegExp, "escape"],
+		...["union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom"].map(name => [Set.prototype, name]),
+		...["map", "filter", "take", "drop", "flatMap", "reduce", "toArray", "forEach", "some", "every", "find"].map(name => [globalThis.Iterator?.prototype, name]),
+		[Element.prototype, "checkVisibility"], [Element.prototype, "togglePopover"], [Element.prototype, "moveBefore"], [globalThis, "requestIdleCallback"],
+	];
+
+	newer.forEach(([owner, name]) => { if (owner) delete owner[name]; });
+}
+
 /// Everything of one test: `device` is one of the above, and `options` are more of Playwright. `change(world)` comes before the start, and
 /// `script` runs in the page before the app. Without `isPaired`, the page is only opened.
 export async function begin({ device = phone, isPaired = true, options = {}, change = () => {}, replaced, worker = "block", place = "", script, browser: given } = {}) {
@@ -51,6 +64,8 @@ export async function begin({ device = phone, isPaired = true, options = {}, cha
 	page.on("pageerror", error => errors.push(error.stack));
 	page.on("console", message => message.type() === "error" && !/WebSocket|ERR_INTERNET|Failed to load resource/.test(message.text()) && errors.push(message.text()));
 	await page.clock.install({ time: start + Date.now() - began });
+
+	await context.addInitScript(forgetNewer);
 
 	if (script) await page.addInitScript(script);
 
