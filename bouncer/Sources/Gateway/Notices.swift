@@ -199,7 +199,11 @@ extension Gateway {
 		for device in devices where device.wants(place.kind) {
 			switch notices.begin(item, at: place, for: device.id, isGrouped: device.choice.minutes > 0) {
 			case .alone:
+				dueNotices += 1
+
 				Task {
+					defer { endNotice() }
+
 					await Task.pause(for: Self.grace)
 
 					guard notices.isUnread(item, at: place) else { return }
@@ -217,14 +221,44 @@ extension Gateway {
 	}
 
 	private func run(_ round: Notices.Round) {
+		dueNotices += 1
+
 		Task {
+			var isDue = true
+
 			await Task.pause(for: Self.grace)
 
 			while let (count, names) = notices.take(round) {
 				push(round.place, count: count, names: names, isAlone: false, to: round.device)
+
+				// What comes after the pause is not due yet.
+				if isDue { endNotice() }
+
+				isDue = false
 				await pauseRound(of: round.device)
 			}
+
+			if isDue { endNotice() }
 		}
+	}
+
+	private func endNotice() {
+		dueNotices -= 1
+
+		guard dueNotices == 0 else { return }
+
+		noticeWaiters.forEach { $0.resume() }
+		noticeWaiters = []
+	}
+
+	/// Returns when all notifications that are due were sent, or after this time. For a computer that is about to sleep, after
+	/// `noteUser(isThere: false)`. They wait for a second first, as always.
+	public func finishNotices(within limit: Duration) async {
+		await Task {
+			while dueNotices > 0 {
+				await withCheckedContinuation { noticeWaiters.append($0) }
+			}
+		}.value(atMost: limit)
 	}
 
 	/// Whether somebody is at the computer, which only a client can say. Phones hear of nothing until they have left, and then of all
@@ -260,7 +294,12 @@ extension Gateway {
 		let notice = Notice(id: UUID(), title: title, body: place.text(count: count, server: account.name ?? account.address), link: place.link, isAlone: isAlone,
 			app: settings.app)
 
-		Task { await push(notice, to: device, subscription) }
+		dueNotices += 1
+
+		Task {
+			await push(notice, to: device, subscription)
+			endNotice()
+		}
 	}
 
 	/// What a phone wants to hear of, and how.

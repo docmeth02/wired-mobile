@@ -93,6 +93,9 @@ class Proxy:
     def __init__(self, port):
         self.target = port
         self.is_frozen = self.is_blocked = False
+        self.refused = 0
+        # Of a network that is gone: nobody hears that they have ended, and nothing comes through.
+        self.lost = set()
         self.sockets = []
         self.listener = socket.create_server(("127.0.0.1", 0))
         self.address = "ws://127.0.0.1:%d/" % self.listener.getsockname()[1]
@@ -106,6 +109,7 @@ class Proxy:
                 return
             if self.is_blocked:
                 near.close()
+                self.refused += 1
                 continue
             far = socket.create_connection(("127.0.0.1", self.target))
             self.sockets += [near, far]
@@ -115,7 +119,7 @@ class Proxy:
     def _forward(self, source, target):
         try:
             while data := source.recv(65536):
-                if not self.is_frozen:
+                if not self.is_frozen and source not in self.lost:
                     target.sendall(data)
         except OSError:
             pass        # it was cut
@@ -238,6 +242,13 @@ class Client:
         if "failed" in line:
             raise RuntimeError(line["failed"])
         return line["done"]
+
+    def wake(self, timeout):
+        """As after sleep. Returns when the relay has taken it once more."""
+        start = self.next
+        self.order("wake")
+        _, opened = self.program.find(lambda line: "opened" in line, "the relay", start, timeout)
+        self.next = max(self.next, opened)
 
     def code(self):
         return self.order("pair")

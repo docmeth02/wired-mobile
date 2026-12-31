@@ -5,7 +5,7 @@ import time
 import test_phone
 from test_console import BOSS
 from test_phone import PushTestCase, setUpModule, tearDownModule
-from world import Client, Refused, wait_until
+from world import Client, Proxy, Refused, wait_until
 
 
 class ClientTestCase(PushTestCase):
@@ -159,6 +159,11 @@ class ServersTest(ClientTestCase):
         phone.event("personChanged", lambda event: event["person"]["nick"] == "Pinguin")
         self.assertEqual("Pinguin", self.see(added, lambda seen: seen["nick"] == "Pinguin")["nick"])
 
+        # A change that makes two servers the same.
+        with self.assertRaises(Refused):
+            phone.ask("changeServer", server=added, address=self.address(self.servers[0]), login="other", password="secret")
+        self.assertEqual("connected", self.see(added)["status"])
+
         self.assertEqual({}, phone.ask("changeServer", server=added, password="wrong"))
         self.state(phone, added, "off")
         with self.assertRaises(Refused) as refused:
@@ -228,6 +233,28 @@ class NewStartTest(ClientTestCase):
         self.assertEqual({self.first, self.second}, set(self.states(again)))
         self.assertEqual(["two", "three"], [message["text"] for message in again["messages"]])
         self.assertNotIn("serverRemoved", [event["event"] for event in phone.events])
+
+
+class SleepTest(PushTestCase):
+    def test_wake(self):
+        """After sleep, the client doesn't wait for the end of a pause or of a connection that is gone."""
+        proxy = Proxy(test_phone.relay.port)
+        self.addCleanup(proxy.close)
+        client = Client(proxy.address)
+        self.addCleanup(client.close)
+        # Without a network, the pauses get longer: 1, 2, 5 and then 10 seconds.
+        proxy.is_blocked = True
+        proxy.cut()
+        wait_until(lambda: proxy.refused == 3, "the third try")
+        time.sleep(0.5)
+        proxy.is_blocked = False
+        client.wake(timeout=8)
+        # Now it believes that it is connected, but nothing comes through any more.
+        old, proxy.sockets = proxy.sockets, []
+        proxy.lost = set(old)
+        client.wake(timeout=8)
+        # Phones come in by the new one.
+        self.phone(client)
 
 
 class NoticesTest(ClientTestCase):

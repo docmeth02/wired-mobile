@@ -1,5 +1,6 @@
 import Foundation
 import Gateway
+import RelayWay
 
 @testable import WiredCore
 
@@ -39,6 +40,7 @@ struct User {
 	let model: AppModel
 	let servers: ClientServers
 	let gateway: Gateway
+	let way: RelayWay
 
 	/// Such as "say <server> Hello".
 	func run(_ line: String) async throws -> Answer {
@@ -54,6 +56,8 @@ struct User {
 		case "away":
 			model.isWindowActive = false
 			await gateway.noteUser(isThere: false)
+		// The computer has slept.
+		case "wake": way.connectAgain()
 		case "bookmark":
 			guard let address = ServerAddress(word(1)) else { throw Mistake.unknownServer }
 

@@ -16,6 +16,8 @@ public struct IrohWay: Sendable {
 	/// For a request with its answer. A phone needs some seconds, also in a bad network.
 	private static let requestTime = Duration.seconds(120)
 	private static let pause = Duration.seconds(30)
+	/// Usually, it takes a second. iroh goes on trying after that.
+	private static let openingTime = Duration.seconds(15)
 
 	private let relays: [URL]
 	private let gateway: Gateway
@@ -43,7 +45,7 @@ public struct IrohWay: Sendable {
 				isMissed = true
 			}
 
-			await gateway.note(.lost, of: .iroh)
+			await gateway.note(.lost(.unreachable), of: .iroh)
 			await Task.pause(for: Self.pause)
 		}
 
@@ -57,14 +59,31 @@ public struct IrohWay: Sendable {
 
 		// iroh doesn't notice when a task is cancelled, but everything that waits ends with the endpoint.
 		await withTaskCancellationHandler {
+			let limit = Task {
+				await Task<Never, Never>.pause(for: Self.openingTime)
+
+				if !Task.isCancelled { await gateway.note(.lost(.unreachable), of: .iroh) }
+			}
+
 			await endpoint.online()
+			limit.cancel()
+			await limit.value
 
 			guard !Task.isCancelled else { return }
 
 			await gateway.openIroh(name: endpoint.id().description, relays: relays, places: places)
 			await gateway.note(.open, of: .iroh)
 			gateway.log("Phones can come in by iroh.")
+
+			let (states, state) = AsyncStream<WayIn.State>.makeStream(bufferingPolicy: .bufferingNewest(1))
+			let watch = endpoint.watchHomeRelay(callback: RelayWatcher(state))
+			// Only here, so that nothing comes late, after the end of this endpoint.
+			let notes = Task { for await state in states { await gateway.note(state, of: .iroh) } }
+
 			await accept(from: endpoint)
+			await watch.stop()
+			state.finish()
+			await notes.value
 		} onCancel: {
 			Task {
 				do {
@@ -73,6 +92,22 @@ public struct IrohWay: Sendable {
 					gateway.log("iroh did not close: \(error.localizedDescription)")
 				}
 			}
+		}
+	}
+
+	/// Without its relay, nobody finds the bouncer. iroh connects with it again by itself.
+	private final class RelayWatcher: HomeRelayCallback {
+		private let state: AsyncStream<WayIn.State>.Continuation
+
+		init(_ state: AsyncStream<WayIn.State>.Continuation) {
+			self.state = state
+		}
+
+		func onChange(statuses: [RelayStatus]) async {
+			// It may not have chosen one yet.
+			guard !statuses.isEmpty else { return }
+
+			state.yield(statuses.contains(where: \.isConnected) ? .open : .lost(.ended))
 		}
 	}
 

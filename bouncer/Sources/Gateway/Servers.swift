@@ -210,7 +210,7 @@ extension Gateway {
 		do {
 			return try await connector.session(for: account)
 		} catch {
-			throw Problem.failed("There can be no server at this address.")
+			throw Problem.wrongAddress
 		}
 	}
 

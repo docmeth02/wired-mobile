@@ -64,6 +64,7 @@ public actor Gateway {
 	private var closing: Task<Void, Never>?
 	var ways = Ways()
 	var wayStates: [WayIn: WayIn.State] = [:]
+	let start = Date.now
 	let traffic = Locked(Traffic())
 	/// How many connections each phone is making right now.
 	var connecting: [Device.ID: Int] = [:]
@@ -86,6 +87,9 @@ public actor Gateway {
 	var mailbox: Mailbox
 	var delivery = Delivery()
 	var notices = Notices()
+	/// How many notifications are about to be sent, and who waits until there are none.
+	var dueNotices = 0
+	var noticeWaiters: [CheckedContinuation<Void, Never>] = []
 	var lanes = Lanes()
 
 	var knownPictures = Recent<PictureKey, Picture>(limit: Limits.knownPictures)

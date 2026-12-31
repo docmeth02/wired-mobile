@@ -47,8 +47,9 @@ struct Example {
 
 		await gateway.start()
 
-		let work = [Task { await servers.tell(gateway) }, Task { await RelayWay(relay: relay, gateway: gateway).run { opened() } }, Task { await model.connectAtStart() }]
-		let user = User(model: model, servers: servers, gateway: gateway)
+		let way = RelayWay(relay: relay, gateway: gateway)
+		let work = [Task { await servers.tell(gateway) }, Task { await way.run { opened() } }, Task { await model.connectAtStart() }]
+		let user = User(model: model, servers: servers, gateway: gateway, way: way)
 
 		for await line in lines {
 			do {

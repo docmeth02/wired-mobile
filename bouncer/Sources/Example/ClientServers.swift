@@ -29,23 +29,33 @@ final class ClientServers: ServerOwner {
 
 	// MARK: To the phones
 
-	/// The bookmarks, and then the sessions without one.
+	/// The bookmarks, and then the sessions without one. No two have the same id, as phones would take them for one server.
 	private var servers: [(server: ClientServer, session: Session?)] {
 		let settings = model.settings
-		let bookmarks = settings.bookmarks.map { bookmark in
+		var others = model.sessions
+		var servers: [(server: ClientServer, session: Session?)] = settings.bookmarks.map { bookmark in
 			// When the user changes the address of a bookmark, an open session is for another server from then on.
-			let session = model.sessions.first { $0.bookmarkID == bookmark.id && $0.address.key == bookmark.address.key }
+			let sessions = others.filter { $0.bookmarkID == bookmark.id && $0.address.key == bookmark.address.key }
+			// When the login was changed, there can be one with each.
+			let session = sessions.first { $0.credentials.login == bookmark.loginOrGuest } ?? sessions.first
+
+			others.removeAll { $0 === session }
 
 			return (ClientServer(id: bookmark.id, name: bookmark.label, address: Self.text(of: bookmark.address), login: bookmark.login,
 				nick: settings.profile(for: bookmark.id).nick), session)
 		}
-		let others = model.sessions.filter { $0.bookmark == nil }.map { session in
-			// If its bookmark was removed, it is still the same server for the phones.
-			(ClientServer(id: session.bookmarkID ?? session.id, name: session.name, address: Self.text(of: session.address), login: session.credentials.login,
-				nick: settings.profile.nick), session as Session?)
+
+		for session in others {
+			// Without its bookmark, it is still the same server for the phones, unless the bookmark is there for another session.
+			let id = [session.bookmarkID, session.id].compactMap(\.self).first { id in !servers.contains { $0.server.id == id } }
+
+			guard let id else { continue }
+
+			servers.append((ClientServer(id: id, name: session.name, address: Self.text(of: session.address), login: session.credentials.login,
+				nick: settings.profile(for: session.bookmarkID).nick), session))
 		}
 
-		return bookmarks + others
+		return servers
 	}
 
 	/// For the gateway, another text is another server.
@@ -93,19 +103,32 @@ final class ClientServers: ServerOwner {
 		return address
 	}
 
+	/// The model has one session for both, so the second would always be off.
+	private func checkIsNew(_ bookmark: Bookmark) throws(SessionError) {
+		guard !model.settings.bookmarks.contains(where: { $0.id != bookmark.id && $0.passwordOwner == bookmark.passwordOwner }) else {
+			throw .failed(reason: "This server is in the list already.")
+		}
+	}
+
+	/// Nobody is there who could be asked whether the transfers may be stopped.
+	private func closableSession(of server: UUID) throws(SessionError) -> Session? {
+		guard let session = session(of: server) else { return nil }
+		guard session.runningTransferCount == 0 else { throw .failed(reason: "Files are being transferred with this server.") }
+
+		return session
+	}
+
 	func addServer(at address: String, login: String, password: String, nick: String) async throws(SessionError) -> UUID {
 		var bookmark = Bookmark(name: "", address: try Self.address(address), login: login)
 
-		// The model has one session for both, so the second would always be off.
-		guard !model.settings.bookmarks.contains(where: { $0.passwordOwner == bookmark.passwordOwner }) else {
-			throw .failed(reason: "This server is in the list already.")
-		}
+		try checkIsNew(bookmark)
 
 		// The user is there without a bookmark. For the phones, it stays the same server.
-		if let open = model.sessions.first(where: { $0.bookmark == nil && $0.address == bookmark.address && $0.credentials.login == bookmark.loginOrGuest }) {
-			bookmark.id = open.bookmarkID ?? open.id
+		let open = servers.first { _, session in
+			session.map { $0.bookmark == nil && $0.address.key == bookmark.address.key && $0.credentials.login == bookmark.loginOrGuest } ?? false
 		}
 
+		if let open { bookmark.id = open.server.id }
 
 		bookmark.nick = nick
 		model.settings.bookmarks.append(bookmark)
@@ -122,14 +145,17 @@ final class ClientServers: ServerOwner {
 		if let login = change.login { bookmark.login = login }
 		if let nick = change.nick { bookmark.nick = nick }
 
-		let session = session(of: server)
+		try checkIsNew(bookmark)
+
+		// With a new nick alone, the session stays.
+		let isNewLogin = change.address != nil || change.login != nil || change.password != nil
+		let session = isNewLogin ? try closableSession(of: server) : nil
 
 		model.settings.bookmarks[like: bookmark] = bookmark
 
 		if let password = change.password { model.save(password, for: bookmark) }
 
-		// With a new nick alone, the session stays.
-		if let session, change.address != nil || change.login != nil || change.password != nil {
+		if let session {
 			model.close(session)
 			connectLater(to: bookmark)
 		}

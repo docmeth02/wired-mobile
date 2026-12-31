@@ -330,7 +330,7 @@ extension Gateway {
 	}
 
 	private func sessionForNewChat(on server: UUID) throws -> any ServerSession {
-		guard mailbox.openChats().count < Limits.chats else { throw Problem.failed("There are too many private chats already.") }
+		guard mailbox.openChats().count < Limits.chats else { throw Problem.tooManyChats }
 
 		return try session(of: server)
 	}

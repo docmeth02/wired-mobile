@@ -90,3 +90,4 @@ Then set `WIRED_MOBILE_APP` and `WIRED_MOBILE_RELAY`, and pair your phones.
 - **"There is no connection to the relay":** the computer has no way to the Internet, or something blocks WebSockets. It tries again by itself.
 - **The phone always takes a detour:** some routers and mobile networks don't allow a direct connection. Everything works, only pictures take longer.
 - **A file is damaged or was encrypted with another key:** the two volumes don't belong together. Nothing was changed. Bring back the right one.
+- **A file was written by another version:** an older version was started after a newer one. Nothing was changed. Use the newer one again.

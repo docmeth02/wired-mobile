@@ -34,7 +34,8 @@ let gateway = try Gateway(settings: .init(app: app, relay: relay, name: "Mac min
 
 await gateway.start()
 Task { await servers.tell(gateway) }
-Task { await RelayWay(relay: relay, gateway: gateway).run {} }
+let relayWay = RelayWay(relay: relay, gateway: gateway)
+Task { await relayWay.run {} }
 await WebRTCWay(server: stun, gateway: gateway).open()
 Task { await IrohWay(relays: [], gateway: gateway).run() }
 ```
@@ -74,6 +75,8 @@ The client implements `ServerOwner`. Each function returns when it is done, or t
 
 `noteUser(isThere:)` tells whether somebody is at the computer. While they are, phones get no notifications. When they leave, each phone hears once for each place of what is still unread.
 
+**Sleep:** before it, call `noteUser(isThere: false)` and then wait for `finishNotices(within:)`, as each notification waits for a second before it is sent. After it, call `connectAgain()` of the `RelayWay` on which `run` was called. Otherwise it can take a minute until the lost connection is noticed.
+
 - "When I'm away from this Mac" is the default: `true` while the Mac was used in the last minutes and is not locked, `false` otherwise and before it sleeps.
 - "Always": never call it, or `false` once when the user chooses it.
 - Reading in the client counts by itself, and takes the notification away from the phones that show it.
@@ -85,7 +88,8 @@ The client implements `ServerOwner`. Each function returns when it is done, or t
 - `removePhone(_:)`, `allowAdmin(_:for:)` and `removeProtection(of:)` are for one phone, by its id.
 - `rename(_:)` changes the name. Phones can do it as well.
 - **A scanned code is not noticed.** It only opens the app on the phone, and the computer hears nothing before the phone pairs, which is done at once. So the page waits until there is one more phone.
-- A way that is `lost` is tried again by itself. Why it was lost is only in the log.
+- A way that is `lost` is tried again by itself. It was `unreachable`, as without a network, or has `ended` after it was open. The log may say more.
+- What these functions throw is a `Problem`, for which the client has texts of its own. If the files can't be read at the start, `Storage.Failure` says whether they are damaged, missing, or from another version.
 
 The client also does what depends on the system: keeping the computer awake, noticing that somebody is there, starting with the login, and the question before it quits.
 

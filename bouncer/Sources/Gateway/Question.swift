@@ -291,12 +291,16 @@ extension Question: Decodable {
 }
 
 /// Why a question has no answer.
-enum Problem: Error {
+/// Why something was not done. A client has texts of its own for those that it can get.
+public enum Problem: Error {
 	case unknown, unreadable, tooLarge, tooMany, notPossible
+	case tooManyServers, tooManyChats
+	/// There can be no server there.
+	case wrongAddress
+	/// This gateway was closed.
+	case turnedOff
+	/// Only for phones, in English.
 	case failed(String)
-
-	static let tooManyServers = Problem.failed("There are too many servers already.")
-	static let turnedOff = Problem.failed("Mobile Access is turned off.")
 
 	/// The one that is stored is only for the address that it was given for.
 	case needsPassword
@@ -318,6 +322,10 @@ extension ProblemBody {
 		case Problem.tooLarge: self.init(code: "tooLarge")
 		case Problem.tooMany: self.init(code: "failed", text: "That is too much at once.")
 		case Problem.notPossible, SessionError.notPossible: self.init(code: "notPossible")
+		case Problem.tooManyServers: self.init(code: "failed", text: "There are too many servers already.")
+		case Problem.tooManyChats: self.init(code: "failed", text: "There are too many private chats already.")
+		case Problem.wrongAddress: self.init(code: "failed", text: "There can be no server at this address.")
+		case Problem.turnedOff: self.init(code: "failed", text: "Mobile Access is turned off.")
 		case Problem.failed(let reason), SessionError.failed(let reason): self.init(code: "failed", text: reason.clipped(to: Limits.word))
 		case Problem.needsPassword: self.init(code: "needsPassword")
 		case Problem.adminOff: self.init(code: "adminOff")

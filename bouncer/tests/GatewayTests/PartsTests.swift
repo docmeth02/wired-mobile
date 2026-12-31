@@ -84,6 +84,19 @@ struct PartsTests {
 		#endif
 		#expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["servers.sealed"])
 
+		// As a newer version could have written it.
+		do {
+			_ = try storage.read(.servers, as: [Int].self)
+			Issue.record("It was read.")
+		} catch Storage.Failure.unknown(let unknown) {
+			#expect(unknown.lastPathComponent == file.lastPathComponent)
+		}
+
+		do {
+			_ = try Storage(folder: folder, key: SymmetricKey(size: .bits256)).read(.servers, as: Value.self)
+			Issue.record("It was read.")
+		} catch Storage.Failure.damaged {}
+
 		// With another key, under another name, cut, and empty.
 		#expect(throws: Storage.Failure.self) { try Storage(folder: folder, key: SymmetricKey(size: .bits256)).read(.servers, as: Value.self) }
 		try FileManager.default.copyItem(at: file, to: folder.appendingPathComponent("devices.sealed"))

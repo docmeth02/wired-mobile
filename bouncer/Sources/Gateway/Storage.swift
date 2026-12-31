@@ -6,6 +6,8 @@ import Foundation
 public struct Storage: Sendable {
 	public enum Failure: Error, CustomStringConvertible {
 		case damaged(URL)
+		/// It is whole, but this version doesn't understand what is in it.
+		case unknown(URL)
 		/// Others are there, which belong to it.
 		case missing(URL)
 
@@ -13,6 +15,8 @@ public struct Storage: Sendable {
 			switch self {
 			case .damaged(let file):
 				"\(file.path) is damaged, or was encrypted with another key. Nothing was changed. Bring back a copy of it, or move it away to begin anew without what is in it."
+			case .unknown(let file):
+				"\(file.path) was written by another version of Mobile Access. Nothing was changed. Use that version or a newer one, or move the file away to begin anew without what is in it."
 			case .missing(let file):
 				"\(file.path) is missing, but others in its folder are still there. Nothing was changed. Bring back a copy of it, or empty the folder to begin anew."
 			}
@@ -50,11 +54,13 @@ public struct Storage: Sendable {
 
 		let sealed = try Data(contentsOf: file)
 
+		guard let content = try? AES.GCM.open(.init(combined: sealed), using: key, authenticating: Data(name.rawValue.utf8)) else { throw Failure.damaged(file) }
+
 		do {
-			return try JSONDecoder().decode(Value.self, from: AES.GCM.open(.init(combined: sealed), using: key, authenticating: Data(name.rawValue.utf8)))
+			return try JSONDecoder().decode(Value.self, from: content)
 		} catch {
 			// The error itself could have some of the content in it.
-			throw Failure.damaged(file)
+			throw Failure.unknown(file)
 		}
 	}
 

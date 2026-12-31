@@ -1160,7 +1160,11 @@ struct GatewayTests {
 		await Task.pause(for: .milliseconds(1_500))
 		#expect(tries() == 0)
 		await world.gateway.noteUser(isThere: false)
-		try await wait("the notification") { tries() == 1 }
+		// As before the computer sleeps.
+		await world.gateway.finishNotices(within: .seconds(60))
+		#expect(tries() == 1)
+		// Now there is nothing to wait for.
+		#expect(await ContinuousClock().measure { await world.gateway.finishNotices(within: .seconds(60)) } < .seconds(10))
 	}
 
 	@Test func aPageHearsOfEachChange() async throws {
@@ -1180,6 +1184,9 @@ struct GatewayTests {
 		#expect((paired.phones.map(\.name), paired.ways, paired.codeExpiry) == (["iPhone"], [.relay: .open], nil))
 		try await phone.use()
 		#expect(await world.gateway.overview.phones[0].isConnected)
+		#expect(paired.start <= .now && paired.start == empty.start)
+		await world.gateway.note(.lost(.ended), of: .relay)
+		#expect(await world.gateway.overview.ways == [.relay: .lost(.ended)])
 		await world.gateway.note(nil, of: .relay)
 		#expect(await world.gateway.overview.ways.isEmpty)
 	}

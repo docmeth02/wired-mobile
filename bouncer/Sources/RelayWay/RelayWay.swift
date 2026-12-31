@@ -14,9 +14,36 @@ public struct RelayWay: Sendable {
 
 	private let relay: URL
 	private let gateway: Gateway
+	/// What there is right now, the connection or the pause before the next one, and whether it shall end for a new connection.
+	private let present = Locked<(isUnwanted: Bool, end: (@Sendable () -> Void)?)>((false, nil))
 
 	public init(relay: URL, gateway: Gateway) {
 		(self.relay, self.gateway) = (relay, gateway)
+	}
+
+	/// Connects anew at once. For a computer that has slept or is in another network, as it can take a minute until a connection that has
+	/// gone is noticed.
+	public func connectAgain() {
+		let end = present.withLock {
+			$0.isUnwanted = true
+
+			return $0.end
+		}
+
+		end?()
+	}
+
+	private var isUnwanted: Bool { present.withLock(\.isUnwanted) }
+
+	/// It may be unwanted already.
+	private func begin(endingWith end: @escaping @Sendable () -> Void) {
+		let isUnwanted = present.withLock {
+			$0.end = end
+
+			return $0.isUnwanted
+		}
+
+		if isUnwanted { end() }
 	}
 
 	/// Keeps this way open until the task is cancelled. Calls `opened` each time the relay has taken the bouncer.
@@ -28,6 +55,9 @@ public struct RelayWay: Sendable {
 
 		while !Task.isCancelled {
 			let start = ContinuousClock.now
+
+			present.withLock { $0 = (false, nil) }
+
 			let wasOpen = await connect {
 				if isMissed { gateway.log("The relay lets phones in again.") }
 
@@ -36,9 +66,15 @@ public struct RelayWay: Sendable {
 				await opened()
 			}
 
-			await gateway.note(.lost, of: .relay)
+			await gateway.note(.lost(wasOpen ? .ended : .unreachable), of: .relay)
 
 			if start.duration(to: .now) > Self.goodTime { failures = 0 }
+
+			guard !isUnwanted else {
+				failures = 0
+
+				continue
+			}
 
 			// Not each time, as this can go on for days.
 			if !isMissed, !Task.isCancelled {
@@ -46,11 +82,25 @@ public struct RelayWay: Sendable {
 				isMissed = true
 			}
 
-			await Task.pause(for: Self.pauses[min(failures, Self.pauses.count - 1)])
-			failures += 1
+			await pause(for: Self.pauses[min(failures, Self.pauses.count - 1)])
+			failures = isUnwanted ? 0 : failures + 1
 		}
 
 		await gateway.note(nil, of: .relay)
+	}
+
+	private func pause(for time: Duration) async {
+		let pause = Task { await Task<Never, Never>.pause(for: time) }
+
+		begin { pause.cancel() }
+
+		await withTaskCancellationHandler {
+			await pause.value
+		} onCancel: {
+			pause.cancel()
+		}
+
+		present.withLock { $0.end = nil }
 	}
 
 	/// Returns after the end of the connection whether the relay had taken the bouncer.
@@ -60,7 +110,12 @@ public struct RelayWay: Sendable {
 			let name = Base64URL(key.publicKey.x963Representation).text
 			let socket = try Connection.webSocket(to: relay.appending(path: "bouncer/\(name)"), maximumMessage: Self.maximumMessage)
 
-			defer { socket.remove() }
+			defer {
+				present.withLock { $0.end = nil }
+				socket.remove()
+			}
+
+			begin { socket.close() }
 
 			return try await withTaskCancellationHandler {
 				var messages = socket.incoming.elements.makeAsyncIterator()
