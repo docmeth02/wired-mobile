@@ -9,6 +9,8 @@ images=${1:-}
 [ -z "$images" ] || { mkdir -p "$images" && images=$(cd "$images" && pwd); }
 cd "$(dirname "$0")/../.."
 
+# A tag begins with a v, the version of an image doesn't.
+version=${VERSION:-} version=${version#v}
 cores=$(getconf _NPROCESSORS_ONLN)
 # Each part has a relay of its own, which starts too slowly if there are many.
 export PARTS=${PARTS:-$((cores < 6 ? cores : 6))}
@@ -20,7 +22,7 @@ build() {
 	local scope=$1
 	shift
 	[ -z "${CACHE:-}" ] || set -- --cache-from "type=gha,scope=$scope-$CACHE" --cache-to "type=gha,mode=max,ignore-error=true,scope=$scope-$CACHE" "$@"
-	docker buildx build --build-arg VERSION="${VERSION:-}" "$@"
+	docker buildx build --build-arg VERSION="$version" "$@"
 }
 
 # Which parts there are is asked of the tests, so that none is forgotten. The slow classes run one test at a time.
@@ -54,7 +56,7 @@ export -f part
 echo "== build"
 [ -e "$app/iroh.js" ] || build iroh --output "$app" web/iroh
 build bouncer --load --target phone-test --build-context app=app --build-context relay=relay -t "$image-phone" bouncer
-docker buildx build --build-arg VERSION="${VERSION:-}" --load -t "$image" bouncer
+docker buildx build --build-arg VERSION="$version" --load -t "$image" bouncer
 # What is tested has to be this image, with more on top of it.
 layers() { docker image inspect --format '{{ range .RootFS.Layers }}{{ . }} {{ end }}' "$1"; }
 [[ $(layers "$image-phone") == "$(layers "$image")"* ]] || { echo "The tests are for another image."; exit 1; }
