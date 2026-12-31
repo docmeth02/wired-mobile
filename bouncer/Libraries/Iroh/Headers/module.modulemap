@@ -1,0 +1,4 @@
+module Iroh {
+	header "iroh_ffiFFI.h"
+	export *
+}

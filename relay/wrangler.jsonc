@@ -1,0 +1,17 @@
+{
+	// The relay. Upload it with "npx wrangler deploy", remove it with "npx wrangler delete".
+	// The name stays, as another one would make a new relay beside this one.
+	"name": "wired-mobile-trial-relay",
+	"main": "relay.js",
+	"compatibility_date": "2026-12-01",
+	"routes": [{ "pattern": "relay.wired-mobile.docmeth02.host", "custom_domain": true }],
+	"durable_objects": { "bindings": [{ "name": "MEETINGS", "class_name": "Meeting" }] },
+	// See where they are used.
+	"ratelimits": [
+		{ "name": "CONNECTIONS_OF_NETWORK", "namespace_id": "2001", "simple": { "limit": 300, "period": 60 } },
+		{ "name": "CONNECTIONS_TO_BOUNCER", "namespace_id": "2002", "simple": { "limit": 60, "period": 60 } }
+	],
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meeting"] }],
+	"workers_dev": false,
+	"preview_urls": false
+}

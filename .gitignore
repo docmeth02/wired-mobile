@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+/build/
+/target/
+node_modules/
+.env
+.wrangler/
+/web/files/
+/app/iroh/
+/app/tests/shots/

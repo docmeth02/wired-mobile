@@ -1,0 +1,12 @@
+{
+	// The web app at its one fixed address. Upload it with "npx wrangler deploy", go back to the version before with "npx wrangler rollback".
+	"name": "wired-mobile-app",
+	"compatibility_date": "2026-12-01",
+	"main": "secure.js",
+	"build": { "command": "node stage.mjs" },
+	"assets": { "directory": "files", "binding": "FILES", "run_worker_first": true },
+	"routes": [{ "pattern": "app.wired-mobile.docmeth02.host", "custom_domain": true }],
+	// Only the one address, as the storage, the pairing and the notifications of the phones belong to it.
+	"workers_dev": false,
+	"preview_urls": false
+}

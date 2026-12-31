@@ -1,0 +1,4 @@
+module DataChannel {
+	header "library.h"
+	export *
+}
