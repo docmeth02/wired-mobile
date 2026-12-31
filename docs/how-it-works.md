@@ -74,5 +74,5 @@ They are off for each phone until you allow them at your computer. You can prote
 
 - **The core:** `swift test --filter GatewayTests` in `bouncer`. It needs nothing but Swift 6.2.
 - **Everything, with real Wired servers:** `bouncer/tests/run.sh`. It only needs Docker. A played phone uses the code of the real app. GitHub runs it with each change, for x86_64 and ARM.
-- **The app:** `node --test` in `app`, with Chrome. After each change, `node release.mjs` writes the new list of files.
+- **The app:** `npm ci` and `npm test` in `app/tests`, with Chrome, ffmpeg and ImageMagick. After each change, `node release.mjs` in `app` writes the new list of files.
 - **The relay:** `npx wrangler dev` in `relay`, then `node test.mjs <address>`.

@@ -118,7 +118,7 @@ test("the avatar: a section of a photo for all servers, and none again", using({
 
 		const data = readFileSync(result);
 
-		assert.equal(execFileSync("magick", ["identify", "-format", "%wx%h", result], { encoding: "utf8" }), "256x256");
+		assert.equal(execFileSync("magick", [result, "-format", "%wx%h", "info:"], { encoding: "utf8" }), "256x256");
 		assert.ok(data.length <= 48 * 1024 && !data.includes("SECRET-PLACE") && !data.includes("Exif"));
 		await wait(() => isShown(page.locator(".row.profile .avatar img")), "the avatar on the page");
 
@@ -142,7 +142,7 @@ test("the avatar: a section of a photo for all servers, and none again", using({
 		await canvas.press("ArrowRight");
 		assert.notEqual(await canvas.evaluate(node => node.toDataURL()), before);
 		await save();
-		assert.equal(execFileSync("magick", ["identify", "-format", "%m %wx%h", result], { encoding: "utf8" }), "JPEG 256x256");
+		assert.equal(execFileSync("magick", [result, "-format", "%m %wx%h", "info:"], { encoding: "utf8" }), "JPEG 256x256");
 		assert.ok(readFileSync(result).length <= 48 * 1024);
 
 		// Nothing is sent as long as the picture stays.

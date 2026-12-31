@@ -1,0 +1,66 @@
+# Tests the app in Chrome, and the relay as it runs at Cloudflare.
+name: App and relay
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "relay/**", "bouncer/tests/phone/**", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["app/**", "relay/**", "bouncer/tests/phone/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Is the list of files up to date?
+        run: node app/release.mjs --check
+
+      # Chrome is there already. The tests make their photos themselves, with the command that ImageMagick has from version 7 on.
+      - name: Test
+        working-directory: app/tests
+        run: |
+          sudo apt-get update -q && sudo apt-get install -q -y --no-install-recommends ffmpeg imagemagick
+          command -v magick || sudo ln -s "$(command -v convert)" /usr/local/bin/magick
+          npm ci --no-audit --no-fund
+          npm test -- --test-shard=${{ matrix.part }}/4
+
+  relay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 24
+
+      # The same version of wrangler as in the tests with a played phone.
+      - name: Test
+        run: |
+          npm ci --no-audit --no-fund --prefix bouncer/tests/phone
+          bouncer/tests/phone/node_modules/.bin/wrangler dev --config relay/wrangler.jsonc --port 8787 > wrangler.log 2>&1 &
+          for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:8787/ && break; sleep 1; done
+          node relay/test.mjs ws://127.0.0.1:8787/ || { cat wrangler.log; exit 1; }
