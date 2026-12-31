@@ -233,11 +233,18 @@ final class SessionChanges {
 
 		guard last?.id != lastLine?.id || last?.revision != lastLine?.revision else { return }
 
+		// A chat can be long, and lines that are only added at the end don't change the revision. Then the others need no look.
+		var end: ArraySlice<Transcript.Entry>?
+
+		if let known = lastLine, known.revision == transcript.revision, let index = transcript.entries.lastIndex(where: { $0.id == known.id }) {
+			end = transcript.entries[(index + 1)...]
+		}
+
 		if isShared {
 			let store = session.agreement?.parameters.store
 
 			if store != start.store {
-				start = (store, nil)
+				(start, end) = ((store, nil), nil)
 			} else if transcript.entries.isEmpty, lines.count > 1 {
 				// The user has cleared the window, which changes nothing for others. A single line that is gone was rather deleted.
 				start.number = lines.values.compactMap(\.number).max().map { $0 + 1 } ?? start.number
@@ -247,11 +254,11 @@ final class SessionChanges {
 			}
 		}
 
-		var present: [Transcript.Entry.ID: Line] = [:], new: [Entry] = [], edited: [Entry] = []
+		var present: [Transcript.Entry.ID: Line] = [:], new: [Entry] = [], edited: [Entry] = [], gone: [EntryID] = []
 
-		present.reserveCapacity(transcript.entries.count)
+		present.reserveCapacity(end?.count ?? transcript.entries.count)
 
-		for entry in transcript.entries {
+		for entry in end ?? transcript.entries {
 			present[entry.id] = Line(number: entry.number, revision: entry.revision)
 
 			if let known = lines[entry.id] {
@@ -262,15 +269,21 @@ final class SessionChanges {
 		}
 
 		// The first list is there. New lines alone don't change the revision, and could come before it.
-		if isShared, start.number == nil, transcript.revision > 0 { start.number = transcript.firstNumber }
+		if isShared, start.number == nil, transcript.revision > 0 { start.number = (end ?? transcript.entries).first { $0.number != nil }?.number }
 
-		let first = transcript.firstNumber ?? .max
-		// It only drops lines when others come, or when one grows, which makes more room than there was.
-		let hasNew = present.contains { lines[$0.key] == nil }, hasChanged = present.contains { lines[$0.key]?.revision != $0.value.revision }
-		let hasDropped = hasNew ? wasFull || transcript.isFull : hasChanged && wasFull && !transcript.isFull
-		let gone = lines.filter { present[$0.key] == nil }.compactMap(\.value.number).filter { !hasDropped || $0 >= first }.sorted()
+		if end != nil {
+			lines.merge(present) { $1 }
+		} else {
+			let first = transcript.firstNumber ?? .max
+			// It only drops lines when others come, or when one grows, which makes more room than there was.
+			let hasNew = present.contains { lines[$0.key] == nil }, hasChanged = present.contains { lines[$0.key]?.revision != $0.value.revision }
+			let hasDropped = hasNew ? wasFull || transcript.isFull : hasChanged && wasFull && !transcript.isFull
 
-		(lines, lastLine, wasFull) = (present, last, transcript.isFull)
+			gone = lines.filter { present[$0.key] == nil }.compactMap(\.value.number).filter { !hasDropped || $0 >= first }.sorted()
+			lines = present
+		}
+
+		(lastLine, wasFull) = (last, transcript.isFull)
 
 		if !gone.isEmpty { emit(.removed(gone)) }
 		if !edited.isEmpty { emit(.edited(edited)) }
@@ -284,9 +297,20 @@ final class SessionChanges {
 	}
 
 	private func lookAtUnread() {
-		let count = session.publicChat.unreadCount
-		let lines = session.publicChat.transcript.entries.reversed().lazy.filter(\.canBeUnread).prefix(count)
-		let unread = (count: count, first: count > 0 && lines.count == count ? lines.reversed().first?.number : nil)
+		let entries = session.publicChat.transcript.entries
+		var unread: (count: Int, first: EntryID?) = (session.publicChat.unreadCount, nil), rest = unread.count
+
+		// Which lines are the user's own can change without a new revision, so they are looked at each time. Without copies, as there can be many.
+		if rest > 0 {
+			for index in entries.indices.reversed() where entries[index].item.canBeUnread {
+				rest -= 1
+
+				if rest == 0 {
+					unread.first = entries[index].item.number
+					break
+				}
+			}
+		}
 
 		if unread.count != self.unread?.count || unread.first != self.unread?.first {
 			self.unread = unread

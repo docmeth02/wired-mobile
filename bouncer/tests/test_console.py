@@ -1011,12 +1011,16 @@ class ConnectionTest(ConsoleTestCase):
     def test_many(self):
         """A session doesn't get slower or bigger with what it has seen."""
         server, member, console = self.start_all()
-        before = console.memory()
+        before, times = console.memory(), [console.processor_time()]
         for number in range(1500):
             self.say(member, "line %d" % number)
             console.line("line %d" % number)
-        print("%d MB, then %d MB and %.1f s" % (before, console.memory(), console.processor_time()), end=" ", flush=True)
-        self.assertLess(console.processor_time(), 5)
+            if number % 500 == 499:
+                times.append(console.processor_time())
+        first, _, last = (after - before for before, after in zip(times, times[1:]))
+        print("%d MB, then %d MB. %.2f s for 500 lines, and %.2f s for the last ones" % (before, console.memory(), first, last), end=" ", flush=True)
+        self.assertLess(times[-1], 5)
+        self.assertLess(last, first * 1.5 + 0.1)
         self.assertLess(console.memory(), before + 20)
 
     def test_end(self):
