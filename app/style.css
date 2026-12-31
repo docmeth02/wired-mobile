@@ -2792,11 +2792,11 @@ dialog::backdrop {
 	font-size: var(--text-subhead);
 }
 
-.sheet dl:not(:empty) {
+.sheet-body > dl:not(:empty) {
 	padding: 8px 0;
 }
 
-.sheet dl > div {
+.sheet-body > dl > div {
 	display: flex;
 	justify-content: space-between;
 	gap: 16px;

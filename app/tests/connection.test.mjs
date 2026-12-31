@@ -218,6 +218,20 @@ test("another certificate is only taken when the user says so", using({}, async 
 	assert.equal(bouncer.asked.find(({ do: task }) => task === "acceptCertificate").fingerprint, fingerprint);
 }));
 
+test("the server info keeps its distance from both edges", using({}, async ({ page }) => {
+	await page.getByRole("button", { name: /^Harbor Lights/ }).click();
+	await page.getByRole("button", { name: "More about Harbor Lights" }).click();
+	await page.locator("dialog dd").first().waitFor();
+
+	const { left, right } = await page.evaluate(() => {
+		const all = selector => [...document.querySelectorAll(`dialog ${selector}`)].map(node => node.getBoundingClientRect());
+
+		return { left: Math.min(...all("dt").map(({ left }) => left)), right: innerWidth - Math.max(...all("dd").map(({ right }) => right)) };
+	});
+
+	assert.deepEqual([left, right], [16, 16]);
+}));
+
 test("changes only what the user has changed at a server", using({}, async ({ page, bouncer, world }) => {
 	const open = async () => {
 		await page.getByRole("button", { name: /^Harbor Lights/ }).click();

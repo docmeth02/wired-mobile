@@ -1,6 +1,6 @@
 // Made by release.mjs. Not to be changed by hand.
 
-export const version = "KcNMPRzencVS";
+export const version = "W/f/Fpj1arCH";
 export const files = {
 	"icons/apple-touch-icon.png": "EazciQQWJqihz9anKKM66xUeX7KSSsTS13NKRY/r8No=",
 	"icons/icon-192.png": "xT578tCVkwRdMZKDJJKMM+jylrm5cjyiDAk7CRS4yzI=",
@@ -26,7 +26,7 @@ export const files = {
 	"js/data/style.js": "DnA8DFo48gS5iMMrey5YmAbYjUaNPugYUQSHJ62u/m4=",
 	"js/data/writer.js": "qf+wiJVwylBei2vX92N5yqonTh+ROleATP4+7/FVX+A=",
 	"js/format.js": "tRVcYAibQauLBH32SD0pqzFqEZNfySzkiAj1vxL43cE=",
-	"js/keyboard.js": "g8nLUXHNylDsuEPlPgJa+iU2SoN/bxyJtMSZXVkRI4k=",
+	"js/keyboard.js": "ovojxv8+/LpCZXyXz8vRDP+CmsQtz3W9RELCUgwrdOg=",
 	"js/link/bouncer.js": "ijElDAMEpah4FwTTAoMfWNN+UvUx19QGgr+R95ENY6M=",
 	"js/link/bytes.js": "647LfgB6KZXLyt2rcd45rFkYgsWmfsmom9JDI1R69n8=",
 	"js/link/drained.js": "/VcNKpewLXSBS1IeZ3JXg0zQDSAbkpbIgOse1PfBRVc=",
@@ -46,7 +46,7 @@ export const files = {
 	"js/turn.js": "0awCC9jqKr7LlOohrQQT8XqZHJ3rcn+bjZXvymS6VZI=",
 	"js/updates.js": "tMvG03uggzxo8+ZO42lJqjPNCZKbb5z7ZuLBk09CcfY=",
 	"js/views/access-pages.js": "EjRJBGpzGv3/ire5i9B+zXhWp1yw8LYkZ47GLelYIUI=",
-	"js/views/admin-accounts.js": "8WpOTJ9UsP25bVz6gyLQBFgIVKGxm8gZO4iPepUYkKU=",
+	"js/views/admin-accounts.js": "3ufFBZf4UCmD0Cy3GHduJ2sV8CSzL0boHcqGuq9w40I=",
 	"js/views/admin-applications.js": "u04abPMnFWbVA+GPMfEOLg3MxbgeimiAavTm7dChw+M=",
 	"js/views/admin-page.js": "N7rWDPS9qHSrUNcQ6y940w0q5nUXIKmhCiML3pBRQY8=",
 	"js/views/admin-people.js": "5l41YCq88NOg+YwJjBbe0kXhW/4kkgXKWBHFtuJf5ME=",
@@ -85,7 +85,7 @@ export const files = {
 	"js/views/styled.js": "u6vwko5+lXjFxJyG8VgDxklABE7yI5HYdkxIfTvsssY=",
 	"js/views/transcript.js": "G0i5KIJYqtpPwsbxEIyyp1i3PgiUcY8p7vaOthlxePE=",
 	"manifest.webmanifest": "pStv/7RUO9126RRyTVbt6FDy61/nKHM8aeZPTb39waA=",
-	"style.css": "XcZwnYfVxzvAG6yiIfiRYOH8i9zk+Rae3QWg5WZXfBA=",
+	"style.css": "Sha4Q0vhfGiTXq2VxujiI9Rrjhp6kR9ExA2nY0784zw=",
 	"symbols.svg": "/M+EavjwDxKcY5C4DofQjV94Ws4GbG8PwsMuPNuUaJA=",
 	"tokens.css": "6jXTejJRywdd/Z0t8tkGzM1jEyjKPTc714y9PYwX8FY=",
 	"vendor/jsQR-LICENSE.txt": "xllut76FgcGL5zbIRvuRc7aezPbvlMUTWJPsVr2Sugg=",
