@@ -47,7 +47,8 @@ extension Gateway {
 	func forgetPictures(of server: UUID) {
 		knownPictures.removeAll { $0.server == server }
 		pictures.removeAll { $0.server == server }
-		pictureLoads = pictureLoads.filter { $0.key.server != server }
+		// With filter, the optimizer of Swift 6.4.4 crashes here on Windows.
+		for key in Array(pictureLoads.keys) where key.server == server { pictureLoads[key] = nil }
 		icons.removeAll { $0.server == server }
 	}
 
