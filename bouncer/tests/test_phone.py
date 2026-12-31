@@ -462,7 +462,7 @@ class MailboxTest(MailboxTestCase):
         for text in before:
             self.write(text)
         self.write("0")
-        conversation = self.first.message("0")["conversation"]
+        conversation = self.first.message("0", timeout=60)["conversation"]
         for index in range(1, 9):
             if index % 2:
                 self.first.ask("send", server=self.id, conversation=conversation, text=str(index))

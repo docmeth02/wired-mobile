@@ -1,0 +1,106 @@
+# Builds the Docker image for x86_64 and ARM and tests it with each push. When a version tag is pushed, for example
+# v1.0-beta1, the tested images are published as well. Run it by hand to only build and test.
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]*"]
+    paths-ignore: ["**.md", "screenshots/**"]     # this doesn't hold back a tag
+  pull_request:
+    paths-ignore: ["**.md", "screenshots/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # In the same Swift as the image. Not as root, who can also write where a test has forbidden it.
+      - name: Test the core
+        run: |
+          swift=$(sed -n 's/^ARG SWIFT=//p' bouncer/Dockerfile)
+          docker run --rm --user "$(id -u)" -e HOME=/tmp -v "$PWD/bouncer:/bouncer" -w /bouncer "$swift" swift test --filter GatewayTests
+
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Docker needs these for the cache of GitHub, which only actions are given.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        if: github.ref_type != 'tag'
+        with:
+          script: |
+            for (const name of ["ACTIONS_RUNTIME_TOKEN", "ACTIONS_RESULTS_URL"]) core.exportVariable(name, process.env[name]);
+
+      # What is published is built from the beginning, with the newest versions of the libraries of Ubuntu.
+      - name: Build and test
+        env:
+          CACHE: ${{ github.ref_type != 'tag' && matrix.arch || '' }}
+        run: |
+          docker buildx create --use
+          bouncer/tests/run.sh ${{ github.ref_type == 'tag' && '"$RUNNER_TEMP/images"' || '' }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: ${{ matrix.arch }}
+          path: ${{ runner.temp }}/images
+          if-no-files-found: error
+          retention-days: 1
+
+  # Publishes the very images that were tested, as one image for both.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [core, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          path: images
+
+      # v1.0-beta1 is 1.0-beta1 and beta, v1.0 is 1.0 and latest.
+      - name: Publish
+        run: |
+          [[ $TAG =~ ^v[0-9]+(\.[0-9]+)+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Not a version tag"; exit 1; }
+          case $TAG in *-beta* | *-rc*) newest=beta ;; *-*) newest= ;; *) newest=latest ;; esac
+          repository=ghcr.io/$GITHUB_REPOSITORY_OWNER/mobile-access
+          docker login --username "$GITHUB_ACTOR" --password-stdin ghcr.io <<< "$GH_TOKEN"
+          sources=()
+          for arch in amd64 arm64; do
+            skopeo copy --dest-compress "docker-archive:images/$arch/mobile-access.tar" "dir:$arch"
+            source=$repository@$(skopeo manifest-digest "$arch/manifest.json")
+            skopeo copy --preserve-digests "dir:$arch" "docker://$source"
+            sources+=("$source")
+          done
+          docker buildx imagetools create --tag "$repository:${TAG#v}" ${newest:+--tag "$repository:$newest"} "${sources[@]}"

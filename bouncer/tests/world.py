@@ -308,8 +308,8 @@ class Phone(Program):
         event = self.event("said", lambda event: any(entry["text"] == text for entry in event["entries"]))
         return next(entry for entry in event["entries"] if entry["text"] == text)
 
-    def message(self, text):
-        return self.event("message", lambda event: event["message"]["text"] == text)["message"]
+    def message(self, text, timeout=TIMEOUT):
+        return self.event("message", lambda event: event["message"]["text"] == text, timeout)["message"]
 
     def line(self, text):
         """What was said in a private chat, or the kind of what has happened there."""
