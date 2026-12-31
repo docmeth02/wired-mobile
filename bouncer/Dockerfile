@@ -34,7 +34,9 @@ RUN git clone --quiet https://github.com/paullouisageneau/libdatachannel.git /bu
 	&& git submodule update --quiet --init --recursive --depth 1
 RUN cmake -G Ninja -S /build -B /build/out -DCMAKE_BUILD_TYPE=Release -DNO_MEDIA=ON -DNO_WEBSOCKET=OFF -DNO_EXAMPLES=ON -DNO_TESTS=ON -DBUILD_SHARED_LIBS=OFF \
 	&& ninja -C /build/out -j $JOBS && mkdir -p /datachannel/include /datachannel/lib && cp -R /build/include/rtc /datachannel/include/ \
-	&& find /build/out -name "*.a" -exec cp {} /datachannel/lib/ ";"
+	&& find /build/out -name "*.a" -exec cp {} /datachannel/lib/ ";" \
+	&& mkdir /datachannel/licenses && cp /build/LICENSE /datachannel/licenses/libdatachannel \
+	&& for library in usrsctp libjuice plog; do cp "$(find /build/deps/$library -maxdepth 1 -iname "licen[cs]e*" | head -n 1)" /datachannel/licenses/$library; done
 
 # The ready-made library of iroh for Linux on ARM crashes with the first call from Swift. Built here, it works.
 FROM rust:1-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19 AS iroh-yes
@@ -43,7 +45,10 @@ WORKDIR /build
 ARG JOBS=3
 RUN git clone --quiet --depth 1 --branch v2.0.0 https://github.com/n0-computer/iroh-ffi.git . && test "$(git rev-parse HEAD)" = ea9c213ac66d898a4c650c8ae6194ad2a6ed8ccb
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/build/target \
-	cargo build --release --locked --lib --jobs $JOBS && mkdir -p /iroh/lib && cp target/release/libiroh_ffi.a /iroh/lib/
+	cargo build --release --locked --lib --jobs $JOBS && mkdir -p /iroh/lib /iroh/licenses && cp target/release/libiroh_ffi.a /iroh/lib/ \
+	&& cp LICENSE* /iroh/licenses/ && for file in /usr/local/cargo/registry/src/*/*/*; do case ${file##*/} in \
+		LICEN[CS]E* | COPYING* | COPYRIGHT* | NOTICE*) [ ! -f "$file" ] || { echo "==== ${file#/usr/local/cargo/registry/src/*/}"; cat "$file"; echo; } ;; \
+	esac; done | gzip -9 > /iroh/licenses/packages.gz
 # The header is only in the package for Apple's systems.
 ADD --checksum=sha256:7efda4522c6a8b527a3a9f98520b0dedadde132f601947aa9c7d2bf16acf17ad https://github.com/n0-computer/iroh-ffi/releases/download/v2.0.0/IrohLib.xcframework.zip /
 COPY Libraries/Iroh /iroh
@@ -70,7 +75,13 @@ RUN printf '%s\n' '#!/bin/sh -e' 'if [ -e /build/iroh/Package.swift ]; then expo
 	&& chmod +x /build/product
 ARG JOBS=3
 ARG TARGETARCH
-RUN --mount=type=cache,id=wired-bouncer-$TARGETARCH,sharing=locked,target=/build/bouncer/.build JOBS=$JOBS /build/product Bouncer /mobile-access
+RUN --mount=type=cache,id=wired-bouncer-$TARGETARCH,sharing=locked,target=/build/bouncer/.build JOBS=$JOBS /build/product Bouncer /mobile-access \
+	&& mkdir /licenses && for package in .build/checkouts/*; do mkdir /licenses/${package##*/} && cp $package/LICENSE* /licenses/${package##*/}/ \
+		&& if [ -e $package/NOTICE.txt ]; then cp $package/NOTICE.txt /licenses/${package##*/}/; fi; done
+# All of what is in the program. The libraries of Ubuntu have theirs in /usr/share/doc.
+COPY LICENSE /licenses/
+RUN cp /usr/share/swift/LICENSE.txt /licenses/swift && cp -R /build/datachannel/licenses/. /licenses/ && cp /build/client/LICENSE /licenses/wired-multiplatform \
+	&& cp /build/client/wired/LICENSE /licenses/wired && if [ -e /build/iroh/licenses ]; then cp -R /build/iroh/licenses /licenses/iroh; fi
 
 # Only for the tests: one writes everything that is said to its output, and the other one is a client with Mobile Access in it.
 FROM build AS console
@@ -85,6 +96,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=build /mobile-access /usr/local/bin/
 # The version that others see in the user info.
 COPY --from=client /build/client/packages/Info.plist /usr/local/bin/
+COPY --from=build /licenses /usr/local/share/doc/mobile-access
 USER bouncer
 # The core of the client keeps the certificates of the servers there.
 ENV XDG_CONFIG_HOME=/data
@@ -92,6 +104,12 @@ ENV XDG_CONFIG_HOME=/data
 VOLUME /data /key
 WORKDIR /data
 ENTRYPOINT ["mobile-access"]
+# Without a version, the one of Ubuntu would be there.
+ARG VERSION=
+LABEL org.opencontainers.image.title="Wired Classic Mobile Access" \
+	org.opencontainers.image.source=https://github.com/docmeth02/wired-mobile \
+	org.opencontainers.image.licenses=BSD-2-Clause \
+	org.opencontainers.image.version=$VERSION
 
 # A server that only knows Wired 1.1.
 FROM client AS old-server

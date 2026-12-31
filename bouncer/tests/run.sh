@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the image and runs all tests with real Wired servers in it, in parts side by side. A played phone uses the code of the app.
 #   bouncer/tests/run.sh [folder]     the tested image is saved there, as mobile-access.tar
-# PARTS is how many run at once. CACHE is a name in the cache of GitHub Actions, to keep there what takes long to build.
+# PARTS is how many run at once. VERSION is that of the image. CACHE is a name in the cache of GitHub Actions, to keep there what takes long to build.
 
 set -euo pipefail
 
@@ -20,7 +20,7 @@ build() {
 	local scope=$1
 	shift
 	[ -z "${CACHE:-}" ] || set -- --cache-from "type=gha,scope=$scope-$CACHE" --cache-to "type=gha,mode=max,ignore-error=true,scope=$scope-$CACHE" "$@"
-	docker buildx build "$@"
+	docker buildx build --build-arg VERSION="${VERSION:-}" "$@"
 }
 
 # Which parts there are is asked of the tests, so that none is forgotten. The slow classes run one test at a time.
@@ -40,9 +40,9 @@ for part, count in sorted(parts.items(), key=lambda part: -part[1]): print(part,
 
 part() {
 	local log=$logs/$1.log
-	# The test of a full disk needs a small one.
+	# The test of a full disk needs a small one. One that is left out, as something for it is missing, counts as failed.
 	if docker run --rm --cpus 1 --tmpfs /small:size=2m,mode=1777 -v "$app:/app/iroh:ro" "$image-phone" -v "$1" > "$log" 2>&1 \
-		&& grep -q "^Ran $2 test" "$log"; then
+		&& grep -q "^Ran $2 test" "$log" && ! grep -q "skipped=" "$log"; then
 		echo "ok      $1, $(sed -n 's/^Ran //p' "$log")"
 	else
 		echo "FAILED  $1"
@@ -54,7 +54,10 @@ export -f part
 echo "== build"
 [ -e "$app/iroh.js" ] || build iroh --output "$app" web/iroh
 build bouncer --load --target phone-test --build-context app=app --build-context relay=relay -t "$image-phone" bouncer
-docker buildx build --load -t "$image" bouncer
+docker buildx build --build-arg VERSION="${VERSION:-}" --load -t "$image" bouncer
+# What is tested has to be this image, with more on top of it.
+layers() { docker image inspect --format '{{ range .RootFS.Layers }}{{ . }} {{ end }}' "$1"; }
+[[ $(layers "$image-phone") == "$(layers "$image")"* ]] || { echo "The tests are for another image."; exit 1; }
 [ -z "$images" ] || docker save -o "$images/mobile-access.tar" "$image"
 
 echo "== test, $PARTS parts at once"

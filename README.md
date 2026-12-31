@@ -73,15 +73,12 @@ You don't have to take our word for it, it's all here to read. And if you want n
 For a computer that is always on. It has to be your own, as it knows the passwords of your servers.
 
 ```sh
-git clone https://github.com/docmeth02/wired-mobile.git
-cd wired-mobile/bouncer
-docker build -t mobile-access .
 docker run -d --name mobile-access --restart unless-stopped --network host \
-  -v mobile-access-data:/data -v mobile-access-key:/key mobile-access
+  -v mobile-access-data:/data -v mobile-access-key:/key ghcr.io/docmeth02/mobile-access:beta
 docker logs -f mobile-access
 ```
 
-The first build takes a while. Then there's a QR code in the log:
+The image is for Intel, AMD and ARM. After a moment, there's a QR code in the log:
 
 1. **Scan it** with the camera of your phone. It works once, for 10 minutes.
 2. **Add the page to the Home Screen** and open it from there. That's the app now.

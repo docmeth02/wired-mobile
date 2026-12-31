@@ -6,14 +6,9 @@ One container belongs to one person, with as many phones as you like. For two pe
 
 ## Setting up
 
-You need Docker with BuildKit, which every current version has. The first build takes a while, as it builds everything from source. A computer with 8 GB of memory is a good idea for it, afterwards it needs very little.
-
 ```sh
-git clone https://github.com/docmeth02/wired-mobile.git
-cd wired-mobile/bouncer
-docker build -t mobile-access .
 docker run -d --name mobile-access --restart unless-stopped --network host \
-  -v mobile-access-data:/data -v mobile-access-key:/key mobile-access
+  -v mobile-access-data:/data -v mobile-access-key:/key ghcr.io/docmeth02/mobile-access:beta
 docker logs -f mobile-access
 ```
 
@@ -39,8 +34,7 @@ The beginning of an id is enough. Admin tasks are off for every phone until you 
 ## Updates
 
 ```sh
-git pull
-docker build -t mobile-access .
+docker pull ghcr.io/docmeth02/mobile-access:beta
 docker stop mobile-access && docker rm mobile-access
 docker run -d ...   # the same as above
 ```
@@ -67,6 +61,18 @@ All of them are optional. Give them to `docker run` with `-e`.
 | `WIRED_MOBILE_IROH_RELAYS` | relays of iroh, with commas | the public ones |
 
 **The relay introduces your phone and your computer to each other**, also for the direct way. Without it, only iroh is left for that.
+
+## Building it yourself
+
+It builds everything from source, which takes a while. A computer with 8 GB of memory is a good idea for it.
+
+```sh
+git clone https://github.com/docmeth02/wired-mobile.git
+cd wired-mobile/bouncer
+docker build -t mobile-access .
+```
+
+Then use `mobile-access` instead of `ghcr.io/docmeth02/mobile-access:beta`.
 
 ## Running everything yourself
 
