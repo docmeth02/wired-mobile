@@ -8,7 +8,8 @@ struct Server {
 	private(set) var session: (any ServerSession)?
 	/// Another one for each session, so that nothing of an earlier one is taken for one of this.
 	private(set) var generation = UUID()
-	private var reader: Task<Void, Never>?
+	/// Ends when everything was taken that the session has told until it was closed.
+	private(set) var reader: Task<Void, Never>?
 	/// The members whose profile was looked at in this connection.
 	var knownProfiles: Set<String> = []
 	/// How many tasks look for some of them.

@@ -92,6 +92,11 @@ public class SessionAdapter {
 	func endFollowing() -> Session? {
 		defer { emit.finish() }
 
+		// What the last change has left was not seen yet, and nothing waits for the end of sending any more.
+		watcher?.lookOnceMore()
+		waiting.forEach { if case .event(let event) = $0 { report(event) } }
+		waiting = []
+
 		return letGo()
 	}
 

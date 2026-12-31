@@ -62,8 +62,9 @@ public final class FollowedSession: SessionAdapter, ServerSession {
 
 	/// The session stays open.
 	public func close() {
-		pause?.cancel()
 		endFollowing()
+		// Looking for the last time may have begun one.
+		pause?.cancel()
 	}
 
 	/// The client asks its user about it.

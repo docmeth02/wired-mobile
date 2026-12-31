@@ -56,6 +56,9 @@ public actor Gateway {
 	var usedCodes: [UsedCode] = []
 	/// For good. A client that turns it on again makes another gateway.
 	private(set) var isClosed = false
+	/// What a session has told waits in the memory, so this is only for a computer that is very busy. A client shall not hang when it ends,
+	/// and Docker only waits for 10 seconds.
+	static let longestEnd = Duration.seconds(5)
 	/// Everything is stored. From then on, the files may belong to the next gateway.
 	private(set) var isFinished = false
 	private var closing: Task<Void, Never>?
@@ -182,6 +185,16 @@ public actor Gateway {
 		phones.values.flatMap(\.openLines).forEach { $0.close() }
 		ways.dismissAll()
 		(ways, wayStates) = (Ways(), [:])
+
+		// A message that has just come is not lost, as the server doesn't have it any more.
+		let ends = servers.map(\.account.id).map { id in Task { await finishSession(of: id) } }
+
+		for end in ends { await end.value }
+
+		// There may have been new lines as well.
+		markerWork?.cancel()
+		storeMarkers()
+
 		endChats(mailbox.openChats(), because: .restarted)
 
 		for server in servers {

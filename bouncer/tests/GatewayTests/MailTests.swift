@@ -286,6 +286,20 @@ struct MailTests {
 		#expect(try world.storedMailbox()?.confirmed.keys.map(\.self) == [first.device])
 	}
 
+	/// The server doesn't have it any more.
+	@Test func whatComesRightBeforeTheEndIsKept() async throws {
+		let phone = try await world.pair()
+		let session = try await world.addServer(by: phone).session
+		let texts = (1...100).map { "number \($0)" }
+
+		texts.forEach { session.happen(.message(.madeUp($0, with: Self.friend))) }
+		await world.gateway.close()
+
+		let gateway = try world.restart()
+
+		#expect(try await self.texts(for: phone.device, at: gateway) == texts)
+	}
+
 	/// As after a crash before the mailbox was written.
 	@Test func theStartRemovesWhatIsLeft() async throws {
 		let first = try await world.pair("First"), second = try await world.pair("Second")

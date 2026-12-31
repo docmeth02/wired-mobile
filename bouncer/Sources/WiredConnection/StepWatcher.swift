@@ -17,6 +17,11 @@ final class StepWatcher {
 		watchAgain(isSettled: true)
 	}
 
+	/// Before the end, as the last change may just have happened.
+	func lookOnceMore() {
+		watchAgain(isSettled: true)
+	}
+
 	private func watchAgain(isSettled: Bool) {
 		watch += 1
 
@@ -37,9 +42,10 @@ final class StepWatcher {
 
 		isWaiting = true
 
-		Task {
-			isWaiting = false
-			watchAgain(isSettled: true)
+		// Nobody looks any more once it is gone.
+		Task { [weak self] in
+			self?.isWaiting = false
+			self?.watchAgain(isSettled: true)
 		}
 	}
 }

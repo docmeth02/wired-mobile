@@ -71,8 +71,12 @@ public final class WiredSession: SessionAdapter, ServerSession {
 
 	public func close() {
 		isClosed = true
+
+		let session = endFollowing()
+
+		// Looking for the last time may have begun another try.
 		work?.cancel()
-		endFollowing()?.close()
+		session?.close()
 	}
 
 	override func leave(_ session: Session, because reason: String) -> ConnectionState {

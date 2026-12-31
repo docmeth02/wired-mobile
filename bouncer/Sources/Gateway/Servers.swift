@@ -166,6 +166,16 @@ extension Gateway {
 		await endSession(of: id)?.close()
 	}
 
+	/// Closes it and takes what it has told before.
+	func finishSession(of id: UUID) async {
+		guard let server = servers.first(where: { $0.account.id == id }) else { return }
+
+		let reader = server.reader
+
+		await server.session?.close()
+		await reader?.value(atMost: Self.longestEnd)
+	}
+
 	/// Returns the session, which still has to be closed.
 	func endSession(of id: UUID) -> (any ServerSession)? {
 		guard let index = servers.firstIndex(where: { $0.account.id == id }) else { return nil }
