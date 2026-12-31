@@ -22,7 +22,7 @@ All are in `bouncer/`, for macOS 14 and Linux.
 - **`WiredConnection` and the example import the model as `WiredCore`**, its name in the package for Linux. In the Mac client it is `WiredMacKit`, so these imports have to change there. This is the first thing to try, as nobody has built it on a Mac yet.
 - They import it with `@testable`, as most of the model is internal. In a build for a release, this needs `-enable-testing` for that module, or the names that are used have to become `package` or `public`. That is up to the client.
 - `libdatachannel` uses the OpenSSL of the client's framework. That has to keep `SSL_alert_desc_string_long`.
-- The versions of both libraries and how they are built are in `bouncer/Dockerfile`. For the Mac, build them for both processors with `MACOSX_DEPLOYMENT_TARGET=14.0`. `bouncer/Libraries/Iroh` is the package around iroh.
+- The versions of both libraries and how they are built are in `bouncer/Dockerfile`. For the Mac, build them for both processors with `MACOSX_DEPLOYMENT_TARGET=14.0`. `bouncer/Libraries/Iroh` is the package around iroh. On Windows, it takes the ready-made `iroh.lib` of the same version, from `libiroh-windows-x86_64.zip`.
 - `bouncer/Package.swift` gets the folders from outside: `WIRED_CLIENT`, `WIRED_BUILD`, `WIRED_DATACHANNEL` and `WIRED_IROH`. What isn't given is left out.
 
 ## Starting
