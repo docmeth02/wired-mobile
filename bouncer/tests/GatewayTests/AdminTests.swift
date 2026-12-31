@@ -326,9 +326,11 @@ struct AdminTests {
 		let (phone, _, _) = try await start()
 
 		#expect(try await phone.ask("setProtection", ["protection": "pin", "pin": Self.right]).isEmpty)
-		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: world.folder.path)
 
-		defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: world.folder.path) }
+		// No file can be written where a folder is, for root and on Windows as well.
+		for name in try FileManager.default.contentsOfDirectory(atPath: world.folder.path) where name.hasSuffix(".sealed") {
+			try FileManager.default.createDirectory(at: world.folder.appendingPathComponent(name + ".new"), withIntermediateDirectories: false)
+		}
 
 		#expect(try await unlock(phone, Self.right)["code"] as? String == "failed")
 		#expect(try await admin(phone)["isOpen"] as? Bool == false)

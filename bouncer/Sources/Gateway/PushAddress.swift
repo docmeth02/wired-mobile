@@ -2,6 +2,8 @@ import Dispatch
 import Foundation
 #if canImport(Darwin)
 import Darwin
+#elseif os(Windows)
+import WinSDK
 #else
 import Glibc
 #endif
@@ -37,6 +39,15 @@ enum PushAddress {
 		return try await resolve(host).allSatisfy(isPublic)
 	}
 
+	#if os(Windows)
+	/// Windows has no network before this. It is never ended, as others in the same program may use it as well.
+	private static let hasNetwork: Bool = {
+		var data = WSADATA()
+
+		return WSAStartup(0x0202, &data) == 0
+	}()
+	#endif
+
 	/// Both sorts of addresses, as their bytes. It takes a thread until the answer is there.
 	private static func resolve(_ host: String) async throws -> [[UInt8]] {
 		try await withCheckedThrowingContinuation { continuation in
@@ -44,10 +55,14 @@ enum PushAddress {
 				var hints = addrinfo(), first: UnsafeMutablePointer<addrinfo>?
 
 				// Otherwise, each comes once for every kind of socket.
-				#if canImport(Darwin)
+				#if canImport(Darwin) || os(Windows)
 				hints.ai_socktype = SOCK_STREAM
 				#else
 				hints.ai_socktype = Int32(SOCK_STREAM.rawValue)
+				#endif
+
+				#if os(Windows)
+				guard hasNetwork else { return continuation.resume(throwing: URLError(.cannotFindHost)) }
 				#endif
 
 				guard getaddrinfo(host, nil, &hints, &first) == 0, let first else { return continuation.resume(throwing: URLError(.cannotFindHost)) }

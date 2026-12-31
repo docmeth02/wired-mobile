@@ -79,7 +79,9 @@ struct PartsTests {
 		try storage.write(Value(text: "a secret"), as: .servers)
 		#expect(try storage.read(.servers) == Value(text: "a secret"))
 		#expect(try !Data(contentsOf: file).contains(Data("a secret".utf8)))
+		#if !os(Windows)
 		#expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
+		#endif
 		#expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["servers.sealed"])
 
 		// With another key, under another name, cut, and empty.
@@ -194,7 +196,12 @@ struct PartsTests {
 		for number in 1...6 { places.prove(take("phone \(number)", for: phone), is: phone) }
 
 		#expect(gone.withLock(\.self) == ["stranger 1", "stranger 2", "proven"])
-		await Task.pause(for: .milliseconds(500))
+
+		// On a busy computer, it can take much longer than their time.
+		for _ in 0..<500 where gone.withLock(\.count) < 7 { await Task.pause(for: .milliseconds(10)) }
+
+		await Task.pause(for: .milliseconds(200))
+		#expect(gone.withLock(\.count) == 7)
 		#expect(gone.withLock { Set($0) } == ["stranger 1", "stranger 2", "stranger 3", "stranger 4", "stranger 5", "stranger 6", "proven"])
 	}
 

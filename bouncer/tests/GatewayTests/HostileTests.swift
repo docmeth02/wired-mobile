@@ -2,8 +2,16 @@ import Core
 import Crypto
 import Foundation
 import Testing
+#if os(Windows)
+import WinSDK
+#endif
 
 @testable import Gateway
+
+#if os(Windows)
+/// WinSDK has one as well.
+private typealias UUID = Foundation.UUID
+#endif
 
 /// What a phone or whoever stands between can do to harm others.
 struct HostileTests {
