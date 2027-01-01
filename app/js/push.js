@@ -6,12 +6,7 @@ import { phoneStore } from "./data/storage.js";
 /// Notifications only exist in the installed app on iPhone and iPad.
 export const canNotify = "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
 
-let keyInWork;
-
-/// The key that every bouncer of this phone uses for its pushes. A web app can have only one subscription, which is bound to one key, so
-/// two that ask at the same time must not make two.
-const senderKey = () => keyInWork ??= findOrMakeKey().finally(() => { keyInWork = undefined; });
-
+/// The key that every bouncer of this phone uses for its pushes.
 async function findOrMakeKey() {
 	const known = await phoneStore.getSealed("senderKey");
 
@@ -26,11 +21,31 @@ async function findOrMakeKey() {
 	return key;
 }
 
+async function findOrMakeSubscription() {
+	const { pushManager } = await navigator.serviceWorker.ready;
+	const { publicKey, privateKey } = await findOrMakeKey();
+	const options = { userVisibleOnly: true, applicationServerKey: decode(publicKey) };
+
+	try {
+		return { privateKey, subscription: await pushManager.subscribe(options) };
+	} catch (error) {
+		// There is still one with the key before this one, which could not be ended then.
+		if (error.name !== "InvalidStateError") throw error;
+
+		await unsubscribe();
+
+		return { privateKey, subscription: await pushManager.subscribe(options) };
+	}
+}
+
+let inWork;
+
 /// Subscribes, or takes the subscription that exists. The user must have allowed it before.
 export async function subscribe(access) {
-	const registration = await navigator.serviceWorker.ready;
-	const { publicKey, privateKey } = await senderKey();
-	const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decode(publicKey) });
+	// A web app can have only one, which is bound to one key. So two computers at the same time must not make two, or end that of the other.
+	inWork ??= findOrMakeSubscription().finally(() => { inWork = undefined; });
+
+	const { privateKey, subscription } = await inWork;
 
 	await access.ask({
 		do: "subscribe", key: privateKey,
@@ -46,6 +61,9 @@ export async function unsubscribe() {
 
 	await (await registration?.pushManager?.getSubscription())?.unsubscribe();
 }
+
+/// The next start of the app makes a new one, and a new subscription for it.
+export const forgetKey = () => phoneStore.set("senderKey", undefined);
 
 /// The server that a notification leads to.
 const serverIn = (url = "") => decodeURIComponent(url.split("#/").at(1)?.split("/")[0] ?? "");

@@ -5,7 +5,7 @@ import { Access } from "./access.js";
 import { announce } from "./data/changes.js";
 import { Settings } from "./data/settings.js";
 import { phoneStore, Store, storeName } from "./data/storage.js";
-import { unsubscribe } from "./push.js";
+import { forgetKey, unsubscribe } from "./push.js";
 
 export class Computers {
 	settings = new Settings();
@@ -33,6 +33,9 @@ export class Computers {
 				this.unpaired.set(access.number, access);
 			}
 		}
+
+		// It may not have been possible when the last one was forgotten. Nobody waits for it, as it needs the network.
+		if (!this.all.length) unsubscribe().catch(console.warn);
 	}
 
 	async open(number) {
@@ -90,10 +93,11 @@ export class Computers {
 		announce("servers", "way");
 	}
 
-	/// Deletes everything that came from a computer. The page has to begin anew after it. The computer has forgotten the subscription as
-	/// well, so it doesn't matter much if it stays.
+	/// Deletes everything that came from a computer. The page has to begin anew after it. Nobody can check whether the computer has
+	/// forgotten the subscription, so that ends as well, and those that are left get another one.
 	async forget(access) {
 		access.session?.close();
+		await forgetKey();
 
 		if (access.number > 1) {
 			await phoneStore.update("computers", (numbers = []) => numbers.filter(number => number !== access.number));
@@ -102,10 +106,11 @@ export class Computers {
 
 		if (!this.areSeveral) {
 			await phoneStore.forget();
-			await unsubscribe().catch(console.warn);
 		} else if (access.number === 1) {
 			await phoneStore.forgetComputer();
 		}
+
+		await unsubscribe().catch(console.warn);
 	}
 
 	// MARK: All of them

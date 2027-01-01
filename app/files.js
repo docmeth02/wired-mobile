@@ -1,6 +1,6 @@
 // Made by release.mjs. Not to be changed by hand.
 
-export const version = "c9PBsl7VUJcr";
+export const version = "Xe8wNnfzs1pg";
 export const files = {
 	"icons/apple-touch-icon.png": "EazciQQWJqihz9anKKM66xUeX7KSSsTS13NKRY/r8No=",
 	"icons/icon-192.png": "xT578tCVkwRdMZKDJJKMM+jylrm5cjyiDAk7CRS4yzI=",
@@ -10,7 +10,7 @@ export const files = {
 	"js/access.js": "wFF0kmze3Z712DLpMypJTr+x6kW29QfTbNvHtSOzhKY=",
 	"js/admin.js": "0R8ZJp9qYUwOWtOjvMnIhZ1a58h3oc9U3IjuEDoMzts=",
 	"js/app.js": "SVwabB+4jBFfcVMNtqz5TrdCYkL4mNQIvQj96upPgjU=",
-	"js/computers.js": "avye/JKxMZWGU2pihUzx3nQd2wcxY7Ll1dAvxiX9oo8=",
+	"js/computers.js": "EB8OO7vdJpwe7xpAz2GsZDX0bVln27ryeEatFr0vqNw=",
 	"js/data/changes.js": "do7AVkfYuy400YcWpGBduldcCzkYASeKP3k+RZtvChQ=",
 	"js/data/compare.js": "r59OqX8eXWlhKWPpFJQyoOPCLdhuK2+hXF77/e5MYas=",
 	"js/data/gaps.js": "udqAkyaokwjD0GKG9/N+abmccA5N1KEV53RbX3AUeSs=",
@@ -39,7 +39,7 @@ export const files = {
 	"js/link/ways.js": "wVbTgZ6oiwRSxODRQEVEePLCiXdOIBJFKFki7xhBQtk=",
 	"js/link/webrtc-way.js": "DNrRsvCUMDHasVnZKOBVnLU4XkfxtL69QvZZo1JdZJE=",
 	"js/passkey.js": "FkVrcPIwnhtbVeMYwhZ0Xm8teBUl6HN4TgDFHoKrqgM=",
-	"js/push.js": "pKpGQzuSryiYkO6jqWu58rYN8EwMRhk1fTFxcyQLJgU=",
+	"js/push.js": "Lxn4bu4IsFRrAJa9PHRVDmF0MYfIQ+S9oZo3p6/fbgk=",
 	"js/scanner.js": "eGecSSUiQj3orJ2jax6re38H1SwJCjmk/qlNteYflCU=",
 	"js/shell.js": "VOEh5xSNYkGWTYSbZN5jQ/prGIPWAyWlywE3vxSPgU0=",
 	"js/texts.js": "KrwTDGfdETIifi4WEU2gWtBFwKziloOgL48u2EGMFfA=",
