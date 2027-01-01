@@ -4,9 +4,11 @@ import { texts } from "../texts.js";
 import { bannerState, buildBanner } from "./banner.js";
 import { Page } from "./page.js";
 import { element, show, showList, symbol, symbolButton } from "./dom.js";
+import { connectGestures } from "./entry.js";
 import { avatar, badge, largeTitle, note, rootHeader, rootHeaderState, sectionTitle, timeLabel } from "./parts.js";
 import { openPeople } from "./people.js";
 import { activeChats, describeChat, facesOf, invitationCard, isAnswered, openNewChat } from "./private-chats.js";
+import { askToRemove } from "./remove-conversation.js";
 
 /// What kind of conversation it is, if it isn't an ordinary one.
 const kinds = { broadcast: texts.toEveryone, page: texts.toSysops };
@@ -67,10 +69,20 @@ export class MessagesPage extends Page {
 			[element("b", { dir: "auto" }, person.nick), kinds[kind] && element("span", { class: "tag" }, kinds[kind])];
 		const line = !content ? chat && texts.nothingWritten : isOwn ? texts.ownMessage(content) : chat ? texts.messageOf(nick, content) : content;
 
-		return element("button", { class: `row conversation ${count ? "new" : ""}`, type: "button", onclick: () => app.go([server, chat ? "chats" : "messages", key]) },
+		const row = element("button", { class: `row conversation ${count ? "new" : ""}`, type: "button", onclick: () => app.go([server, chat ? "chats" : "messages", key]) },
 			chat ? facesOf(app, server, chat.faces) : kind === "broadcast" ? element("span", { class: "avatar large plain" }, symbol("megaphone")) : avatar(app.access, server, person, "large"),
 			element("span", { class: "row-text" },
 				element("span", { class: "first" }, title, element("span", { class: "spring" }), timeLabel(date, formatShort)),
 				element("span", { class: "second" }, element("span", {}, line), badge(count, texts.unread(count)))));
+
+		// Whoever is in a private chat has to leave it first.
+		if (!chat || chat.isEnded) {
+			const remove = () => askToRemove(app, server, key);
+
+			row.append(element("span", { class: "row-end", "aria-hidden": "true" }, symbol("trash")));
+			connectGestures(row, remove, remove, -1);
+		}
+
+		return row;
 	}
 }

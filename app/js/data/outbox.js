@@ -184,6 +184,13 @@ export class Outbox {
 		this.items.filter(item => isPost(item) && !has(item.body.server)).forEach(item => this.remove(item));
 	}
 
+	/// What was written in a conversation that the user has removed. Before the first message to a guest, it had no name yet, only the
+	/// `people` who are in it.
+	forgetConversation(server, id, people) {
+		this.items.filter(({ body }) => body.do === "send" && body.server === server && ((body.chat ?? body.conversation) === id || body.chat === undefined && body.conversation === undefined && people.includes(body.person)))
+			.forEach(item => this.remove(item));
+	}
+
 	// MARK: Sending
 
 	/// Begins with everything that can go out now.

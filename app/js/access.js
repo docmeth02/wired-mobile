@@ -294,6 +294,17 @@ export class Access {
 		}
 	}
 
+	/// Deletes a conversation from this phone. Nothing of it is unread any more, for other phones and notifications as well.
+	removeConversation(server, id) {
+		const { unread, mail, person } = this.model.conversationsOf(server).get(id) ?? {};
+		const people = [person, ...this.model.peopleOf(server).filter(({ conversation }) => conversation === id)];
+
+		if (unread?.length) this.perform({ do: "readMessages", server, conversation: id, upTo: mail });
+
+		this.outbox.forgetConversation(server, id, people.filter(Boolean).map(person => person.id));
+		this.model.removeConversation(server, id);
+	}
+
 	/// Something that the user wants done. It is stored until the bouncer has confirmed it.
 	perform(body, files) {
 		return this.outbox.add(body, files);

@@ -8,6 +8,7 @@ import { element, show, symbol, symbolButton } from "./dom.js";
 import { buildEntry } from "./entry.js";
 import { note, pushedHeader, unsentState } from "./parts.js";
 import { beginAgain, describeChat, openChatPeople } from "./private-chats.js";
+import { removeButton } from "./remove-conversation.js";
 import { Transcript } from "./transcript.js";
 
 const never = () => false;
@@ -78,7 +79,7 @@ export class PrivateChatPage {
 		show(this.header, [title, count, isEnded, access.name, access.session.state], () => pushedHeader(app, {
 			back: texts.messages, backTo: [server, "messages"],
 			title: element("div", { class: "title person-title chat-title" }, element("div", {}, element("h1", { dir: "auto" }, title), element("small", {}, isEnded ? texts.endedChat : texts.privateChatOf(count)))),
-			right: !isEnded && symbolButton("people", texts.peopleInChat, () => openChatPeople(app, server, id)),
+			right: isEnded ? removeButton(app, server, id) : symbolButton("people", texts.peopleInChat, () => openChatPeople(app, server, id)),
 		}));
 		show(this.banner, bannerState(app), () => buildBanner(app));
 		show(this.transcript.foot, keepDays, () => note(texts.conversationKept(keepDays)));
