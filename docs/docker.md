@@ -62,26 +62,7 @@ All of them are optional. Give them to `docker run` with `-e`.
 
 **The relay introduces your phone and your computer to each other**, also for the direct way. Without it, only iroh is left for that.
 
-## Building it yourself
-
-It builds everything from source, which takes a while. A computer with 8 GB of memory is a good idea for it.
-
-```sh
-git clone https://github.com/docmeth02/wired-mobile.git
-cd wired-mobile/bouncer
-docker build -t mobile-access .
-```
-
-Then use `mobile-access` instead of `ghcr.io/docmeth02/mobile-access:beta`.
-
-## Running everything yourself
-
-The app is a folder of files, and the relay is a small Cloudflare Worker. Both can run on your own account.
-
-- **The app:** `app/` with the part for iroh, put together by `web/stage.mjs`. It needs HTTPS and an address that never changes, as the pairing and the notifications of your phones belong to it. Put nothing else at this address, as every page there could read the keys. On a host of another kind, send the headers of `web/secure.js` as well, so that no other page can show the app inside of itself.
-- **The relay:** `npx wrangler deploy` in `relay/`, with your own address in `wrangler.jsonc`. It works with the free plan.
-
-Then set `WIRED_MOBILE_APP` and `WIRED_MOBILE_RELAY`, and pair your phones.
+How to build the container from source, and how to run the app and the relay yourself, is in [Building and running it yourself](building.md).
 
 ## If something doesn't work
 

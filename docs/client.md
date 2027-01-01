@@ -1,6 +1,6 @@
 # Mobile Access in a client
 
-How a client becomes the computer that phones connect to. It is written for the Mac client, which comes first; Windows and Linux use the same code. How it works is in [`how-it-works.md`](how-it-works.md), and what phone and computer say to each other in [`phone.md`](phone.md), which nobody who works on a client needs.
+How a client becomes the computer that phones connect to. It is written for the Mac client, which comes first; Windows and Linux use the same code. What it is made of is in [`building.md`](building.md), and what phone and computer say to each other in [`phone.md`](phone.md), which nobody who works on a client needs.
 
 The core does the pairing, the ways in, the encryption, the messages for phones and the notifications. **The client keeps what it has: the servers, their passwords and the open sessions.** It tells the core about them, and the core asks it for what a phone wants. Phone and client are one user: what is written or read on one side counts on the other.
 
