@@ -22,6 +22,7 @@ struct ServerState {
 	private var invitations: [InvitationBody] = []
 	private var topic: ChatTopic?
 	private var lines: [EntryBody] = []
+	private var happenings: [HappeningBody] = []
 	private(set) var boards: [Board] = []
 	private var unread = UnreadBody(count: 0)
 	private var unreadLines = UnreadLines()
@@ -62,17 +63,21 @@ struct ServerState {
 
 			people.append(person)
 			noteIcon(of: person)
-			changes.events = [.joined(body(of: person))]
+			changes.events = [.joined(body(of: person))] + note(.joined, nick: person.nick)
 		case .personChanged(let person):
 			guard let index = people.firstIndex(where: { $0.id == person.id }) else { break }
 
+			let old = people[index].nick
+
 			people[index] = person
 			noteIcon(of: person)
-			changes.events = [.personChanged(body(of: person))]
+			changes.events = [.personChanged(body(of: person))] + (old == person.nick ? [] : note(.renamed, nick: old, newNick: person.nick))
 		case .left(let id):
+			let person = people.first { $0.id == id }
+
 			people.removeAll { $0.id == id }
 			guests[id] = nil
-			changes.events = [.left(id.text)]
+			changes.events = [.left(id.text)] + (person.map { note(.left, nick: $0.nick) } ?? [])
 		case .topic(let topic):
 			self.topic = topic
 			changes.events = [.topic(topic.map(ChatTopicBody.init))]
@@ -82,7 +87,7 @@ struct ServerState {
 		case .removed(let entries):
 			let keys = entries.map(EntryBody.key)
 
-			lines.removeAll { keys.contains($0.key) }
+			removeLines(Set(keys))
 			unreadLines.remove(entries)
 			changes.events = [.removed(keys)] + countedUnread()
 		case .unread(let count, let first):
@@ -116,7 +121,7 @@ struct ServerState {
 			self.description = description
 
 			if description.store != marker.store {
-				(lines, boards, topic) = ([], [], nil)
+				(lines, happenings, boards, topic) = ([], [], [], nil)
 				(unread, unreadLines) = (UnreadBody(count: 0), UnreadLines())
 				marker = Marker(store: description.store)
 			}
@@ -151,12 +156,59 @@ struct ServerState {
 
 		changes.events = [.said(new)]
 		changes.forUser = entries.filter { $0.isForUser && $0.id ?? .max > marker.handled ?? 0 }
-		lines = (lines + new).suffix(Limits.lines)
+
+		// The end of the stored chat comes a little after the login, when somebody can have joined already. Only then, the time has to say it.
+		if lines.isEmpty {
+			for index in happenings.indices { happenings[index].after = new.last { $0.date <= happenings[index].date }?.key }
+		}
+
+		keepLatest(of: lines + new)
 		unreadLines.add(entries, readUpTo: marker.read)
 		marker.handled = [marker.handled, latest].compactMap(\.self).max()
 		changes.events += countedUnread()
 
 		return changes
+	}
+
+	// MARK: Who comes and goes
+
+	private mutating func note(_ kind: HappeningBody.Kind, nick: String, newNick: String? = nil) -> [Event] {
+		// On a server that was just added, the lines from before are still to come. A phone could not know where this belongs.
+		guard !storesChat || marker.handled != nil else { return [] }
+
+		let new = HappeningBody(kind, nick: nick, newNick: newNick, after: lines.last?.key)
+
+		happenings = (happenings + [new]).suffix(Limits.happenings)
+
+		return [.happened(new)]
+	}
+
+	/// What was before the first line that is left goes with the others.
+	private mutating func keepLatest(of all: [EntryBody]) {
+		lines = all.suffix(Limits.lines)
+
+		if all.count > lines.count { happenings = happenings(after: lines) }
+	}
+
+	private func happenings(after lines: some Sequence<EntryBody>) -> [HappeningBody] {
+		let keys = Set(lines.map(\.key))
+
+		return happenings.filter { $0.after.map(keys.contains) ?? false }
+	}
+
+	/// What was after one of them is after the line before it now.
+	private mutating func removeLines(_ keys: Set<String>) {
+		var places: [String: String?] = [:], last: String?
+
+		for line in lines {
+			if keys.contains(line.key) { places[line.key] = .some(last) } else { last = line.key }
+		}
+
+		for index in happenings.indices {
+			if let after = happenings[index].after, let place = places[after] { happenings[index].after = place }
+		}
+
+		lines.removeAll { keys.contains($0.key) }
 	}
 
 	/// Where the chat was when this bouncer came for the first time. Only counts once.
@@ -347,6 +399,7 @@ struct ServerState {
 			return board
 		}
 		body.lines = lines.suffix(detail.lines)
+		body.happenings = detail.lines < lines.count ? happenings(after: lines.suffix(detail.lines)) : happenings
 
 		return body
 	}

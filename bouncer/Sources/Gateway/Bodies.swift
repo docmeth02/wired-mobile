@@ -107,6 +107,26 @@ struct EntryBody: Encodable {
 	}
 }
 
+/// What has happened with somebody between two lines of the public chat. Servers don't store it.
+struct HappeningBody: Encodable {
+	enum Kind: String, Encodable {
+		case joined, left, renamed
+	}
+
+	var key = UUID().uuidString
+	var kind: Kind
+	var nick: String
+	var newNick: String?
+	var date = Date.now
+	/// The `key` of the line before it. Times would not do, as the clock of a server can be wrong.
+	var after: String?
+
+	init(_ kind: Kind, nick: String, newNick: String? = nil, after: String?) {
+		(self.kind, self.after) = (kind, after)
+		(self.nick, self.newNick) = (nick.clipped(to: Limits.name), newNick?.clipped(to: Limits.name))
+	}
+}
+
 struct TopicBody: Encodable {
 	var board: EntryID
 	var title: String
@@ -203,6 +223,7 @@ struct ServerBody: Encodable {
 	var people: [PersonBody]?
 	var boards: [Board]?
 	var lines: [EntryBody]?
+	var happenings: [HappeningBody]?
 }
 
 struct SnapshotBody: Encodable {

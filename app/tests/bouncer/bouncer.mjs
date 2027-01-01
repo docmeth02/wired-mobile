@@ -778,6 +778,19 @@ class Bouncer {
 		return added;
 	}
 
+	/// Somebody joins or leaves the server, or has another name from now on.
+	happen(server, kind, person, newNick) {
+		const happening = { key: crypto.randomUUID(), kind, nick: person.nick, newNick, date: this.now(), after: server.newest().at(-1)?.key };
+
+		if (kind === "joined") server.people.push(person);
+		if (kind === "left") server.people.splice(server.people.indexOf(person), 1);
+		if (kind === "renamed") person.nick = newNick;
+
+		server.happenings = [...server.happenings, happening].slice(-50);
+		this.emit({ event: kind === "renamed" ? "personChanged" : kind, server: server.id, person: kind === "left" ? person.id : server.known(person) });
+		this.emit({ event: "happened", server: server.id, happening });
+	}
+
 	message(server, person, { text, style, pictures, isOwn = false, kind = "message", date = this.now() }) {
 		// The first message of a guest makes it a conversation.
 		if (kind === "message" && !person.isMember && !server.guests.has(person.id)) {

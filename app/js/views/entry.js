@@ -25,7 +25,7 @@ export function buildEntry(app, server, entry, actions) {
 
 	if (entry.kind === "topic") return element("p", { class: "entry-note" }, nickLabel(entry.nick), " ", texts.hasSetTopic, " ", element("span", { class: "strong" }, plainLine(entry)));
 
-	if (texts.chatEvents[entry.kind]) return element("p", { class: "entry-note" }, nickLabel(entry.nick), " ", texts.chatEvents[entry.kind]);
+	if (texts.chatEvents[entry.kind]) return element("p", { class: "entry-note happening" }, nickLabel(entry.nick), " ", texts.chatEvents[entry.kind], entry.newNick && [" ", nickLabel(entry.newNick)]);
 
 	const result = entry.kind === "action" ? buildAction(app, entry) : buildLine(app, server, entry, actions);
 

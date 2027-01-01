@@ -31,6 +31,7 @@ export class MorePage extends Page {
 			row({ name: "bell", title: texts.notifications, value: texts.notificationStates[notificationState()], onclick: () => openNotifications(app) }),
 			row({ name: "clock", title: texts.keepMessages, value: texts.days(computers.settings.values.keepDays), onclick: () => openKeeping(app) }),
 			switchRow({ name: "photo", title: texts.dataSaver, note: texts.dataSaverNote, isOn: computers.settings.values.savesData, change: isOn => computers.saveData(isOn).catch(error => access.storageFailed(error)) }),
+			switchRow({ name: "people", title: texts.happenings, note: texts.happeningsNote, isOn: computers.settings.values.showsHappenings, change: isOn => computers.settings.change({ showsHappenings: isOn }).catch(error => access.storageFailed(error)) }),
 			row({ name: "desktop", title: texts.mobileAccess, value: computers.areSeveral ? texts.countComputers(computers.all.length) : access.name, onclick: () => app.go([server?.id ?? "", "more", "access"]) }),
 		].flat());
 	}

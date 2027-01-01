@@ -391,7 +391,7 @@ export const texts = {
 	join: "Join",
 	chatIsGone: "The private chat has ended.",
 	/// By the kinds of docs/phone.md, after the nick.
-	chatEvents: { joined: "has joined", left: "has left", declined: "has declined the invitation" },
+	chatEvents: { joined: "has joined", left: "has left", declined: "has declined the invitation", renamed: "is now known as" },
 	messageToChat: "Message to this chat",
 	privateChatOf: count => `Private chat · ${oneOrMore(count, "1 person", `${count} people`)}`,
 	endedChat: "Private chat · ended",
@@ -445,6 +445,8 @@ export const texts = {
 	keepMessages: "Keep Messages",
 	dataSaver: "Data Saver",
 	dataSaverNote: "Pictures load when you tap them",
+	happenings: "Who Comes and Goes",
+	happeningsNote: "Shown between the lines of the chat",
 	keepNote: "This is how long private messages and lines of the chat stay on this phone.",
 	keepLess: days => `Keep messages for ${days}?`,
 	keepLessNote: "Older ones are deleted from this phone now. Private messages are nowhere else.",

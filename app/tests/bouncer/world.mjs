@@ -20,6 +20,8 @@ export class Server {
 	guests = new Set();
 	unread = { count: 0 };
 	invitations = [];
+	/// Who has come and gone between the lines that the bouncer has.
+	happenings = [];
 	topic = undefined;
 	people = [];
 	state = { kind: "connected" };
@@ -46,7 +48,7 @@ export class Server {
 		return state.kind === "connected" ? { id, name, address, login, state, about, user, features, store, limits, may: this.desk?.may, topic, unread, invitations } : { id, name, address, login, state, topic, unread };
 	}
 
-	full = () => ({ ...this.description(), people: this.state.kind === "connected" ? this.people.map(this.known) : [], boards: this.isLoaded ? this.boards : [], lines: this.isLoaded ? this.newest() : [] });
+	full = () => ({ ...this.description(), people: this.state.kind === "connected" ? this.people.map(this.known) : [], boards: this.isLoaded ? this.boards : [], lines: this.isLoaded ? this.newest() : [], happenings: this.happenings });
 
 	/// Changes of the topic are only in the history.
 	newest = () => this.see(this.entries.filter(({ kind }) => kind !== "topic").slice(-50));

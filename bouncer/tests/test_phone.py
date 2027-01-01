@@ -119,6 +119,37 @@ class ChatTest(PhoneTestCase):
         phone.ask("read", server=id, place="chat", upTo=numbers[1])
         self.assertEqual(numbers[2], phone.event("unread", lambda event: event["count"] == 1)["first"])
 
+    def test_who_comes_and_goes(self):
+        server, member, bouncer, phone, id = self.start_all()
+        self.say(member, "before")
+        before = phone.said("before")["key"]
+
+        def happened(kind):
+            return phone.event("happened", lambda event: event["happening"]["kind"] == kind)["happening"]
+
+        phone.ask("setNick", server=id, text="Pinguin")
+        renamed = happened("renamed")
+        self.assertEqual(("Pinguin", before), (renamed["newNick"], renamed["after"]))
+        guest = self.pictures(server, "guest")
+        joined = happened("joined")
+        self.assertEqual(("guest", before), (joined["nick"], joined["after"]))
+        self.say(member, "after")
+        after = phone.said("after")["key"]
+        guest.close()
+        left = happened("left")
+        self.assertEqual(("guest", after), (left["nick"], left["after"]))
+        phone.ask("disconnect", server=id)
+        phone.event("server", lambda event: event["server"]["state"]["kind"] == "off")
+        phone.ask("connect", server=id)
+        phone.connected(id)
+        # Nobody has come or gone only because this connection was away.
+        self.say(member, "again")
+        phone.said("again")
+        told = [event["happening"] for event in phone.events if event["event"] == "happened"]
+        self.assertEqual(["renamed", "joined", "left"], [happening["kind"] for happening in told])
+        # A phone that comes later gets the same.
+        self.assertEqual(told, phone.connect()["servers"][0]["happenings"])
+
     def test_errors(self):
         server, member, bouncer, phone, id = self.start_all()
         number = self.say(member, "mine")

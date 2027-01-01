@@ -1,4 +1,4 @@
-// Version G5WALEdlKbs+, written by release.mjs.
+// Version c9PBsl7VUJcr, written by release.mjs.
 // Keeps the whole app on the phone, always all files of one version, and shows notifications while it is closed.
 
 import { files, version } from "./files.js";

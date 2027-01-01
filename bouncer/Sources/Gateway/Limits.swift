@@ -42,6 +42,8 @@ public enum Limits {
 	static let messageBytes = 5 * 1024 * 1024 / 2
 	static let messageAge = 30.0 * 24 * 60 * 60
 	static let lines = 50
+	/// Who has come and gone between these lines, for each server.
+	static let happenings = 50
 	/// The conversations of which is known what was read.
 	static let conversations = 1_000
 	/// The private chats in which the user can be at once, on all servers together. A server allows 16. With who is in them, they count as
