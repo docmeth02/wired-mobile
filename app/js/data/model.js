@@ -319,9 +319,7 @@ export class Model {
 		this.forgetLines(id);
 		this.writer.add("servers", servers => servers.delete(id), { name: `servers ${JSON.stringify({ id })}` });
 
-		for (const conversation of this.conversationsOf(id).keys()) {
-			this.writer.add("conversations", conversations => conversations.delete([id, conversation]), { name: `conversations ${JSON.stringify({ server: id, id: conversation })}` });
-		}
+		for (const conversation of this.conversationsOf(id).keys()) this.deleteConversation(id, conversation);
 
 		this.writer.add("messages", messages => deleteAll(messages.index("conversation"), rangeOf(id), message => this.knownMessages.delete(message)));
 		this.conversations.delete(id);
@@ -573,6 +571,9 @@ export class Model {
 
 	addMessage({ server, ...message }) {
 		const { id, mail, conversation, person, isOwn, date, text, pictures, kind } = message;
+
+		if (this.wasRemoved(conversation, mail)) return;
+
 		const all = this.conversationsOf(server);
 		const known = all.get(conversation) ?? { id: conversation, unread: [] };
 		const isNew = !this.knownMessages.has(id);
@@ -597,6 +598,38 @@ export class Model {
 
 		announce("conversations");
 	}
+
+	/// Only from this phone. What the bouncer still has of it, as it has not heard yet that it is stored here, can come once more after this.
+	/// So the number up to which it was removed stays.
+	removeConversation(server, id) {
+		const all = this.conversationsOf(server);
+
+		this.session = { ...this.session, removed: { ...this.session.removed, [id]: all.get(id)?.mail ?? 0 } };
+		this.writer.setSession(this.session);
+		all.delete(id);
+		this.deleteConversation(server, id);
+		this.writer.add("messages", messages => {
+			const request = messages.index("conversation").getAll(IDBKeyRange.bound([server, id], [server, id, []]));
+
+			request.onsuccess = () => {
+				request.result.forEach(message => {
+					messages.delete(message.id);
+					this.knownMessages.delete(message.id);
+				});
+				this.forgetPicturesOf(request.result);
+			};
+
+			return request;
+		});
+		announce("conversations");
+	}
+
+	/// The record alone, without the messages.
+	deleteConversation(server, id) {
+		this.writer.add("conversations", conversations => conversations.delete([server, id]), { name: `conversations ${JSON.stringify({ server, id })}` });
+	}
+
+	wasRemoved = (id, mail = 0) => mail <= (this.session.removed?.[id] ?? -1);
 
 	storeConversation(server, id) {
 		this.writer.put("conversations", { server, id }, this.conversationsOf(server).get(id));
@@ -628,6 +661,9 @@ export class Model {
 	}
 
 	setChat({ server, ...chat }) {
+		// It has ended, so there is nothing new of it.
+		if (this.wasRemoved(chat.id)) return;
+
 		const known = this.conversationsOf(server).get(chat.id);
 		// Their pictures are only known as long as they are there, but a chat is shown much longer.
 		const seen = [...this.peopleOf(server), ...known?.chat.people ?? []];
@@ -644,6 +680,8 @@ export class Model {
 
 	addChatLine(line) {
 		const { server, conversation: id, date } = line;
+
+		if (this.wasRemoved(id)) return;
 
 		if (!this.chatNamed(server, id)) this.setChat({ id, server, begun: date, people: [], count: 0 });
 
@@ -709,7 +747,7 @@ export class Model {
 			for (const { id, last, chat } of [...all.values()]) {
 				if (last.date <= limit && !isActive({ chat })) {
 					all.delete(id);
-					this.writer.add("conversations", conversations => conversations.delete([server, id]), { name: `conversations ${JSON.stringify({ server, id })}` });
+					this.deleteConversation(server, id);
 				}
 			}
 		}

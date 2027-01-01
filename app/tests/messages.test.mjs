@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { go, sleep, using, wait, write } from "./setup.mjs";
+import { allStored, go, sleep, using, wait, write } from "./setup.mjs";
 
 /// How many messages are confirmed, and how many of a conversation are read.
 const confirmed = bouncer => bouncer.messages.filter(({ mail }) => mail <= [...bouncer.devices.values()][0].confirmed).length;
@@ -312,4 +312,120 @@ test("a message that is not written yet is there in a page that is opened now", 
 	await go(page, "#/harbor/messages/harbor%20noor");
 	await page.locator(".message").getByText("no room for this").waitFor();
 	errors.length = 0;
+}));
+
+/// A finger that goes to the left over a row.
+async function swipe(page, row, distance) {
+	const { x, y, width } = await row.boundingBox();
+	const at = offset => ({ pointerType: "touch", isPrimary: true, pointerId: 1, clientX: x + width - 40 - offset, clientY: y + 30, bubbles: true });
+
+	// A made-up finger can't be captured.
+	await row.evaluate(node => { node.setPointerCapture = () => {}; });
+	await row.dispatchEvent("pointerdown", at(0));
+
+	for (let offset = 20; offset <= distance; offset += 20) await row.dispatchEvent("pointermove", at(offset));
+
+	await row.dispatchEvent("pointerup", at(distance));
+}
+
+const rowWith = (page, text) => page.locator(".row.conversation", { hasText: text });
+const storedMessages = (page, { id }, conversation) => page.evaluate(async start => (await import("/js/data/storage.js")).phoneStore.read("messages", store =>
+	store.index("conversation").count(IDBKeyRange.bound(start, [...start, []]))), [id, conversation]);
+
+/// The bouncer gives everything to the phone once more.
+async function begunAnew(page, bouncer) {
+	bouncer.epoch = crypto.randomUUID();
+	Object.assign([...bouncer.devices.values()][0], { start: 0, confirmedLines: 0 });
+	await page.reload();
+	await rowWith(page, "This one stays").waitFor();
+	await allStored(page, bouncer);
+}
+
+test("a conversation can be removed, and only what is new brings it back", using({}, async ({ page, bouncer, world: { harbor } }) => {
+	const noor = personOf(harbor, "Noor");
+
+	bouncer.message(harbor, personOf(harbor, "Mira"), { text: "This one stays" });
+	bouncer.message(harbor, noor, { text: "An old secret" });
+	await go(page, "#/harbor/messages");
+
+	const row = rowWith(page, "An old secret");
+
+	await row.waitFor();
+
+	await wait(() => storedMessages(page, harbor, harbor.conversationOf(noor)), "the message to be stored");
+
+	assert.ok(await page.locator("main").last().evaluate(node => node.scrollWidth <= node.clientWidth), "the page can be moved sideways");
+
+	// Not far enough, and then not meant.
+	await swipe(page, row, 30);
+	assert.equal(await page.getByRole("dialog").count(), 0);
+	await sleep(100);
+	await row.click();
+	await page.locator(".message", { hasText: "An old secret" }).waitFor();
+	await page.getByRole("button", { name: "Messages" }).first().click();
+	await row.waitFor();
+	await swipe(page, row, 100);
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await page.locator("dialog").waitFor({ state: "detached" });
+	assert.ok(page.url().endsWith("#/harbor/messages"), "the conversation was opened");
+	await swipe(page, row, 100);
+	await page.getByText("Its messages are deleted from this phone").waitFor();
+	await page.getByRole("button", { name: "Remove", exact: true }).click();
+	await row.waitFor({ state: "detached" });
+	await wait(() => bouncer.done.some(({ do: task, conversation }) => task === "readMessages" && conversation === harbor.conversationOf(noor)), "the messages to be read");
+	await wait(async () => !await storedMessages(page, harbor, harbor.conversationOf(noor)), "the messages to be gone from the storage");
+
+	await begunAnew(page, bouncer);
+	assert.equal(await row.count(), 0);
+	bouncer.message(harbor, noor, { text: "Something new" });
+	await rowWith(page, "Something new").click();
+	await page.locator(".message", { hasText: "Something new" }).waitFor();
+	assert.equal(await page.getByText("An old secret").count(), 0);
+
+	// From its own page.
+	await page.getByRole("button", { name: "Remove This Conversation" }).click();
+	await page.getByRole("button", { name: "Remove", exact: true }).click();
+	await page.getByRole("heading", { name: "Messages" }).waitFor();
+	assert.equal(await rowWith(page, "Something new").count(), 0);
+}));
+
+test("a private chat can be removed after it has ended", using({}, async ({ page, bouncer, world: { harbor } }) => {
+	const noor = personOf(harbor, "Noor");
+	const { id } = bouncer.beginChat(harbor, [noor]);
+
+	bouncer.message(harbor, personOf(harbor, "Mira"), { text: "This one stays" });
+	bouncer.chatLine(harbor, id, noor, { text: "Only between us" });
+	await go(page, "#/harbor/messages");
+
+	const row = rowWith(page, "Only between us");
+
+	await row.waitFor();
+	await swipe(page, row, 100);
+	assert.equal(await page.getByRole("dialog").count(), 0, "one that goes on can be removed");
+	bouncer.endChat(harbor, id, "left");
+	await row.getByText("Ended").waitFor();
+	await row.click({ button: "right" });
+	await page.getByRole("button", { name: "Remove", exact: true }).click();
+	await row.waitFor({ state: "detached" });
+	await begunAnew(page, bouncer);
+	assert.equal(await row.count(), 0);
+}));
+
+test("what was not sent to a guest goes with the conversation", using({}, async ({ page, bouncer, world: { harbor } }) => {
+	const bo = personOf(harbor, "Bo");
+
+	await go(page, `#/harbor/messages/${encodeURIComponent(`to:${bo.id}`)}`);
+	bouncer.hung.add("send");
+	await write(page, "nobody answers this");
+	await wait(() => bouncer.asked.some(({ text }) => text === "nobody answers this"), "the question");
+	bouncer.message(harbor, bo, { text: "I was faster" });
+	await page.locator(".message", { hasText: "I was faster" }).waitFor();
+	await page.locator(".message.pending", { hasText: "nobody answers this" }).waitFor();
+	// It has to go as well when the guest is no longer there.
+	harbor.people = harbor.people.filter(person => person !== bo);
+	bouncer.emit({ event: "left", server: harbor.id, person: bo.id });
+	await page.getByRole("button", { name: "Remove This Conversation" }).click();
+	await page.getByRole("button", { name: "Remove", exact: true }).click();
+	await page.getByRole("heading", { name: "Messages" }).waitFor();
+	await wait(() => page.evaluate(async () => (await (await import("/js/data/storage.js")).phoneStore.read("outbox", store => store.getAll())).filter(({ id }) => id).length === 0), "the message to go");
 }));

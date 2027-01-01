@@ -7,6 +7,7 @@ import { element, show } from "./dom.js";
 import { buildOwnPicture, buildPicture, connectGestures } from "./entry.js";
 import { openMessageMenu } from "./message-menu.js";
 import { avatar, note, pushedHeader, unsentNote, unsentState } from "./parts.js";
+import { removeButton } from "./remove-conversation.js";
 import { styled } from "./styled.js";
 import { Transcript } from "./transcript.js";
 
@@ -105,10 +106,11 @@ export class ConversationPage {
 			return;
 		}
 
-		show(this.header, [person, access.name, access.session.state], () => pushedHeader(app, {
+		show(this.header, [person, Boolean(known), access.name, access.session.state], () => pushedHeader(app, {
 			back: texts.messages, backTo: [this.server, "messages"],
 			title: element("div", { class: "title person-title" }, person && avatar(access, this.server, { ...person, isIdle: false }, "header"),
 				element("div", {}, element("h1", { dir: "auto" }, person?.nick ?? texts.gone), person?.status && element("small", { dir: "auto" }, person.status))),
+			right: known && removeButton(app, this.server, this.place),
 		}));
 		show(this.banner, bannerState(app), () => buildBanner(app));
 		show(this.transcript.foot, access.settings.values.keepDays, () => note(texts.conversationKept(access.settings.values.keepDays)));

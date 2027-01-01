@@ -123,13 +123,22 @@ export function buildOwnPicture(file) {
 // MARK: Gestures
 
 /// Holding opens the menu, and pulling to the right answers.
-export function connectGestures(host, hold, swipe) {
+/// `hold()` is called for a long touch and the right button, and `swipe()` for a finger that goes to the right, or to the left with the
+/// `direction` -1.
+export function connectGestures(host, hold, swipe, direction = 1) {
 	let start, timer, distance;
 
+	/// What follows within `time` belongs to nothing.
+	const ignoreClick = time => {
+		host.addEventListener("click", stop, { capture: true, once: true });
+		setTimeout(() => host.removeEventListener("click", stop, { capture: true }), time);
+	};
 	const end = () => {
 		clearTimeout(timer);
 
 		if (distance !== undefined) {
+			// It comes at once, if at all.
+			ignoreClick(50);
 			host.classList.remove("swiping");
 			host.style.removeProperty("--swipe");
 
@@ -145,16 +154,15 @@ export function connectGestures(host, hold, swipe) {
 		start = { x: event.clientX, y: event.clientY };
 		timer = setTimeout(() => {
 			start = undefined;
-			// The finger is still there, and what it does next belongs to nothing.
-			host.addEventListener("click", stop, { capture: true, once: true });
-			setTimeout(() => host.removeEventListener("click", stop, { capture: true }), 1_000);
+			// The finger is still there.
+			ignoreClick(1_000);
 			hold();
 		}, holdTime);
 	});
 	host.addEventListener("pointermove", event => {
 		if (!start) return;
 
-		const [x, y] = [event.clientX - start.x, event.clientY - start.y];
+		const [x, y] = [(event.clientX - start.x) * direction, event.clientY - start.y];
 
 		if (Math.hypot(x, y) > holdTolerance) clearTimeout(timer);
 
@@ -166,7 +174,7 @@ export function connectGestures(host, hold, swipe) {
 
 		if (distance !== undefined) {
 			distance = Math.min(maximumSwipe, Math.max(0, x));
-			host.style.setProperty("--swipe", `${distance}px`);
+			host.style.setProperty("--swipe", `${distance * direction}px`);
 			host.classList.toggle("answers", distance >= swipeDistance);
 		}
 	});

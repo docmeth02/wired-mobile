@@ -1445,12 +1445,41 @@ button:disabled, button[aria-disabled="true"] {
 /* The end of a list. */
 .rows:not(:empty) {
 	border-bottom: var(--hairline) solid var(--color-separator);
+	/* What is beside a row can only be uncovered by moving it. */
+	overflow-x: clip;
 }
 
 .conversation {
 	gap: 12px;
 	min-height: 70px;
 	padding-right: 16px;
+	touch-action: pan-y;
+}
+
+/* What a finger that goes to the left uncovers. */
+.conversation .row-end {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 100%;
+	display: grid;
+	place-items: center;
+	width: 84px;
+	background: var(--color-fill);
+	color: var(--color-text-secondary);
+}
+
+.conversation:not(.swiping) .row-end {
+	display: none;
+}
+
+.conversation.swiping {
+	translate: var(--swipe) 0;
+}
+
+.conversation.swiping.answers .row-end {
+	background: var(--color-danger-fill);
+	color: var(--color-on-fill);
 }
 
 .row.conversation + .conversation::before {
