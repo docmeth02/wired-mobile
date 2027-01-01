@@ -115,8 +115,10 @@ Files and transfers stay in the client for now.
 
 | Page | What you find there |
 |---|---|
-| [Docker](docs/docker.md) | Setting up, updates, backup, settings, running everything yourself |
-| [How it works](docs/how-it-works.md) | The parts, the ways in, and why it is like this |
+| [The app on your phone](docs/app.md) | Setting it up, every day, notifications, a lost phone |
+| [Docker](docs/docker.md) | Setting up, updates, backup, settings |
+| [How it stays private](docs/how-it-works.md) | Who sees what, what is stored where, and whom you have to trust |
+| [Building and running it yourself](docs/building.md) | The parts, the tests, and an app and a relay of your own |
 | [Between phone and computer](docs/phone.md) | What they say to each other, and how it is encrypted |
 | [Mobile Access in a client](docs/client.md) | For those who build a client |
 
