@@ -340,3 +340,85 @@ test("a notification of one computer waits until that one has told the app", usi
 	second.setReachable(true);
 	await wait(async () => (await shown()).length === 0, "the other one to go", 30_000);
 }));
+
+/// A push service with one subscription, which is bound to its key and stays when the page begins anew. `canEnd` is in the storage of the page.
+const service = `
+	const made = () => JSON.parse(localStorage.getItem("made") ?? "null");
+
+	PushManager.prototype.subscribe = async ({ applicationServerKey }) => {
+		const key = [...new Uint8Array(applicationServerKey)].join();
+
+		if (made() && made().key !== key) throw new DOMException("Another key", "InvalidStateError");
+
+		if (!made()) localStorage.setItem("made", JSON.stringify({ key, endpoint: "https://push.example/" + Math.random() }));
+
+		return { endpoint: made().endpoint, getKey: name => new TextEncoder().encode(name) };
+	};
+	PushManager.prototype.getSubscription = async () => made() && { unsubscribe: async () => {
+		if (localStorage.getItem("fails")) {
+			localStorage.removeItem("fails");
+
+			throw new Error("no way to the service");
+		}
+
+		localStorage.removeItem("made");
+	} };`;
+
+for (const fails of [false, true]) {
+	test(`a computer that was removed can send no more notifications, ${fails ? "also if the service can't be reached first" : "and the other one can"}`, using({
+		isPaired: false, worker: "allow", script: service, options: { permissions: ["notifications"] },
+	}, async test => {
+		const { page, bouncer } = test;
+
+		await page.goto(bouncer.code());
+		await page.getByRole("button", { name: "Pair This Phone" }).click();
+		await page.getByText("It is you. The coat stays.").waitFor();
+
+		const second = await pairSecond(test);
+		const old = await wait(() => bouncer.subscription, "the subscription");
+
+		await wait(() => second.subscription, "the subscription of the second one");
+		assert.deepEqual(second.subscription, old);
+
+		if (fails) await page.evaluate(() => localStorage.setItem("fails", "yes"));
+
+		await page.getByRole("button", { name: /^Mac mini/ }).click();
+		await page.getByRole("button", { name: /This phone/ }).click();
+		await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Remove This Phone" }).click()]);
+		await wait(() => second.subscription.key !== old.key, "the new key");
+		assert.notEqual(second.subscription.subscription.endpoint, old.subscription.endpoint);
+		assert.equal(bouncer.subscription.key, old.key, "the removed one has got the new key");
+		assert.notEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("made")).endpoint), old.subscription.endpoint);
+	}));
+}
+
+test("the computers that are left don't end the subscription of each other", using({ isPaired: false, worker: "allow", script: service, options: { permissions: ["notifications"] } }, async ({ page }) => {
+	const [told, made] = await page.evaluate(async () => {
+		const { forgetKey, subscribe } = await import("/js/push.js");
+		const told = [];
+		const computer = { ask: async ({ key, subscription }) => { told.push([key, subscription.endpoint]); } };
+
+		await subscribe(computer);
+		// The one with the old key is still there.
+		await forgetKey();
+		await Promise.all([subscribe(computer), subscribe(computer)]);
+
+		return [told, JSON.parse(localStorage.getItem("made")).endpoint];
+	});
+
+	assert.notEqual(told[1][0], told[0][0]);
+	assert.deepEqual(told[2], told[1]);
+	assert.equal(told[1][1], made);
+}));
+
+test("the subscription ends with the next start, if it could not when the last computer was removed", using({ isPaired: false, worker: "allow", script: service, options: { permissions: ["notifications"] } }, async ({ page, bouncer }) => {
+	await page.goto(bouncer.code());
+	await page.getByRole("button", { name: "Pair This Phone" }).click();
+	await page.getByText("It is you. The coat stays.").waitFor();
+	await wait(() => bouncer.subscription, "the subscription");
+	await page.evaluate(() => localStorage.setItem("fails", "yes"));
+	await go(page, "#/harbor/more/access");
+	await page.getByRole("button", { name: /This phone/ }).click();
+	await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Remove This Phone" }).click()]);
+	await wait(() => page.evaluate(() => localStorage.getItem("made") === null), "the end of the subscription");
+}));
