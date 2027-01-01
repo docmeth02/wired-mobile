@@ -29,6 +29,14 @@ export async function wait(find, what, limit = 10_000) {
 	throw new Error(`Waited too long for ${what}.`);
 }
 
+/// Everything that the bouncer has said is in the storage of the phone.
+export const allStored = (page, bouncer) => wait(() => page.evaluate(async ({ epoch, number }) => {
+	const { phoneStore } = await import("/js/data/storage.js");
+	const session = await phoneStore.read("values", store => store.get("session"));
+
+	return session?.epoch === epoch && session.number === number;
+}, { epoch: bouncer.epoch, number: bouncer.number }), "everything to be stored");
+
 /// What came after Safari 16.4, the oldest that the app is for. Without it, Chrome shows as well when the app needs something newer.
 function forgetNewer() {
 	const newer = [
