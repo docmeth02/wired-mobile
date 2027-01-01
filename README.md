@@ -10,7 +10,7 @@
 
 So your computer at home does that for you. **Mobile Access** keeps you on your servers, and an app for iPhone, iPad and Android shows you everything that happens there. You need no account, no open port, no address of your own and no App Store. You scan a code, and you're in.
 
-> **This is a beta.** The address of the app will change once before the final version, and then you'll pair your phones again. Everything else is explained [below](#what-works-today).
+> **This is a beta.** What works, and where it was tried, is explained [below](#what-works-today).
 
 ## Always there
 
