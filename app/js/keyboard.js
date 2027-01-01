@@ -7,6 +7,9 @@ const smallestPage = 260;
 /// In milliseconds. After the phone was turned, Safari of iOS 16 says the old height first, and nothing when it has the new one.
 const looksAgain = [100, 400, 1000];
 const hasFinger = matchMedia("(pointer: coarse)");
+/// How high the page is about without a keyboard, for a phone that was laid on its side while the user writes. Upright, a window as wide as
+/// the screen can still be only a part of it.
+const heightOnItsSide = width => Math.abs(Math.max(screen.width, screen.height) - width) < 1 ? Math.min(screen.width, screen.height) : undefined;
 const isWriting = () => document.activeElement?.matches("input, textarea, [contenteditable]") ?? false;
 
 export function followKeyboard() {
@@ -19,11 +22,11 @@ export function followKeyboard() {
 	const update = () => {
 		const { width, height, offsetTop, scale } = view;
 
-		// The user has made a part of the page larger.
-		if (scale > 1.01) return;
+		// The user has made a part of the page larger. After a phone was turned, Safari of iOS 27 also says so when all of it can be seen.
+		if (scale > 1.01 && width < root.clientWidth - 1) return;
 
-		// The keyboard of Safari leaves the height of the page as it is.
-		const full = Math.max(isWriting() && heights.get(width) || root.clientHeight, height);
+		// The keyboard leaves the height of the page as it is in some versions of Safari, and not in others and Chrome.
+		const full = Math.max(isWriting() && (heights.get(width) ?? (hasFinger.matches && heightOnItsSide(width))) || root.clientHeight, height);
 		const hidden = isWriting() ? full - height : 0;
 		const hasKeyboard = hasFinger.matches && hidden > smallestKeyboard;
 

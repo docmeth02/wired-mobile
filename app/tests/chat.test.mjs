@@ -301,6 +301,39 @@ test("the phone can be turned while the user writes", using({ device: { ...phone
 	assert.equal(await bottomOf(".tab-bar"), 812);
 }));
 
+test("a large phone can be turned as well, where Safari says that the page is larger", using({ device: { ...phone, viewport: { width: 440, height: 894 } } }, async ({ page }) => {
+	const bottomOf = selector => page.locator(selector).evaluate(node => node.getBoundingClientRect().bottom);
+
+	// As an iPhone 17 Pro Max with iOS 27.3 says it: larger, but as wide as the page. Before it is turned, so that Chrome never says anything else.
+	await moveView(page, { scale: 1.16 });
+	await page.setViewportSize({ width: 956, height: 440 });
+	await page.waitForFunction(() => visualViewport.width === 956);
+	await moveView(page, {});
+	assert.equal(await bottomOf(".composer"), 440);
+
+	await page.setViewportSize({ width: 440, height: 894 });
+	await page.waitForFunction(() => visualViewport.width === 440);
+	await moveView(page, { scale: 1 });
+	await field(page).click();
+	await moveView(page, { width: 440, height: 500, offsetTop: 300 });
+	assert.equal(await bottomOf(".composer"), 800);
+
+	// The user really has made it larger, so nothing moves.
+	await moveView(page, { width: 220, height: 250, offsetTop: 350, scale: 2 });
+	assert.equal(await bottomOf(".composer"), 800);
+}));
+
+test("the keyboard is known after turning, where it makes the page lower", using({ device: { ...phone, viewport: { width: 440, height: 894 } } }, async ({ page }) => {
+	await field(page).click();
+	await page.setViewportSize({ width: 956, height: 148 });
+	// The screen of an iPhone stays as it is when it is turned. Here, it would follow the window.
+	await page.evaluate(() => Object.defineProperties(screen, { width: { get: () => 440 }, height: { get: () => 956 } }));
+	await moveView(page, { width: 956, height: 148, scale: 1.16 });
+	assert.ok(await page.locator("html[data-keyboard][data-low]").count());
+	assert.equal(await page.locator(".composer").evaluate(node => node.getBoundingClientRect().bottom), 148);
+	assert.ok(await page.locator(".transcript").evaluate(node => node.getBoundingClientRect().height) > 50);
+}));
+
 test("with a keyboard, Return sends and Shift makes a new line", using({ device: computer }, async ({ page, bouncer }) => {
 	await field(page).click();
 	await page.keyboard.type("one");
