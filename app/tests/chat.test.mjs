@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computer, entry, field, go, phone, sleep, using, wait, write } from "./setup.mjs";
+import { allStored, computer, entry, field, go, phone, sleep, using, wait, write } from "./setup.mjs";
 
 const scroller = page => page.locator(".transcript");
 const topOf = locator => locator.evaluate(node => node.getBoundingClientRect().top);
@@ -533,6 +533,9 @@ for (const features of [["history", "changes"], []]) {
 
 		join("Ada");
 		await page.getByText("Ada has joined").waitFor();
+		// Otherwise the page opens where the user stopped reading, and not at the end.
+		await wait(() => harbor.unread.count === 0, "the first line to be read");
+		await allStored(page, bouncer);
 		await page.goto("about:blank");
 
 		for (let number = 1; number <= 20; number += 1) join(`Guest ${number}`);
@@ -545,6 +548,8 @@ for (const features of [["history", "changes"], []]) {
 		await page.getByText("Bea has joined").waitFor();
 		assert.deepEqual(await lastLines(page, 45), expected.slice(-45));
 
+		await wait(() => harbor.unread.count === 0, "the last line to be read");
+		await allStored(page, bouncer);
 		// The same order comes from the storage, and a second snapshot brings nothing twice.
 		bouncer.epoch = crypto.randomUUID();
 		await page.reload();
