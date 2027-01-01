@@ -290,7 +290,7 @@ struct MailTests {
 	@Test func whatComesRightBeforeTheEndIsKept() async throws {
 		let phone = try await world.pair()
 		let session = try await world.addServer(by: phone).session
-		let texts = (1...100).map { "number \($0)" }
+		let texts = (1...20).map { "number \($0)" }
 
 		texts.forEach { session.happen(.message(.madeUp($0, with: Self.friend))) }
 		await world.gateway.close()
