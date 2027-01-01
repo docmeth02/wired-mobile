@@ -1,6 +1,6 @@
 // Made by release.mjs. Not to be changed by hand.
 
-export const version = "FI4cHibbOgJ6";
+export const version = "G5WALEdlKbs+";
 export const files = {
 	"icons/apple-touch-icon.png": "EazciQQWJqihz9anKKM66xUeX7KSSsTS13NKRY/r8No=",
 	"icons/icon-192.png": "xT578tCVkwRdMZKDJJKMM+jylrm5cjyiDAk7CRS4yzI=",
@@ -26,7 +26,7 @@ export const files = {
 	"js/data/style.js": "DnA8DFo48gS5iMMrey5YmAbYjUaNPugYUQSHJ62u/m4=",
 	"js/data/writer.js": "qf+wiJVwylBei2vX92N5yqonTh+ROleATP4+7/FVX+A=",
 	"js/format.js": "tRVcYAibQauLBH32SD0pqzFqEZNfySzkiAj1vxL43cE=",
-	"js/keyboard.js": "JpC6/JjNHaFIuRXeG+OBVrVaJj/1mZcXqrKupgtKNfY=",
+	"js/keyboard.js": "Ol05sJJdEHcy2OimHpbshNbg+5QX1rwwiZlGEjX7Jf0=",
 	"js/link/bouncer.js": "ijElDAMEpah4FwTTAoMfWNN+UvUx19QGgr+R95ENY6M=",
 	"js/link/bytes.js": "647LfgB6KZXLyt2rcd45rFkYgsWmfsmom9JDI1R69n8=",
 	"js/link/drained.js": "/VcNKpewLXSBS1IeZ3JXg0zQDSAbkpbIgOse1PfBRVc=",

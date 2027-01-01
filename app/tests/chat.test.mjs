@@ -334,6 +334,50 @@ test("the keyboard is known after turning, where it makes the page lower", using
 	assert.ok(await page.locator(".transcript").evaluate(node => node.getBoundingClientRect().height) > 50);
 }));
 
+test("the field is above the keyboard, where Safari only counts the bar above it", using({ device: { ...phone, viewport: { width: 440, height: 894 } } }, async ({ page }) => {
+	const bottom = () => page.locator(".composer").evaluate(node => node.getBoundingClientRect().bottom);
+	const turn = () => page.evaluate(() => dispatchEvent(new Event("orientationchange")));
+
+	await page.evaluate(() => Object.defineProperties(screen, { width: { get: () => 440 }, height: { get: () => 956 } }));
+	await field(page).click();
+	// Not turned, so it can be the bar of a keyboard that is not on the screen.
+	await page.evaluate(() => { navigator.standalone = true; });
+	await page.setViewportSize({ width: 440, height: 826 });
+	await moveView(page, { width: 440, height: 826, offsetTop: 0 });
+	assert.ok(await bottom() > 479);
+	// Anywhere else, it is the bar of a browser without a keyboard.
+	await page.evaluate(() => { navigator.standalone = false; });
+	await page.setViewportSize({ width: 956, height: 372 });
+	await turn();
+	await moveView(page, { width: 956, height: 372 });
+	assert.equal(await bottom(), 372);
+	// iOS 16 leaves the page as it is.
+	await page.evaluate(() => { navigator.standalone = true; });
+	await page.setViewportSize({ width: 956, height: 440 });
+	await moveView(page, {});
+	assert.equal(await bottom(), 372);
+
+	await page.setViewportSize({ width: 956, height: 372 });
+	// The page can be dragged then, and doesn't follow.
+	await moveView(page, { offsetTop: 40 });
+	assert.equal(await bottom(), 148);
+	assert.equal(await topOfPage(page), 0);
+	assert.ok(await page.locator("html[data-keyboard][data-low]").count());
+
+	// Now it counts all of it.
+	await moveView(page, { height: 148, offsetTop: 0 });
+	assert.equal(await bottom(), 148);
+
+	await page.setViewportSize({ width: 440, height: 826 });
+	await moveView(page, { width: 440, height: 826 });
+	assert.equal(await bottom(), 479);
+
+	await page.evaluate(() => document.activeElement.blur());
+	await page.setViewportSize({ width: 440, height: 894 });
+	await moveView(page, { height: 894 });
+	assert.equal(await page.locator(".tab-bar").evaluate(node => node.getBoundingClientRect().bottom), 894);
+}));
+
 test("with a keyboard, Return sends and Shift makes a new line", using({ device: computer }, async ({ page, bouncer }) => {
 	await field(page).click();
 	await page.keyboard.type("one");

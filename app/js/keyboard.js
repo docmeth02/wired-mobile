@@ -10,6 +10,11 @@ const hasFinger = matchMedia("(pointer: coarse)");
 /// How high the page is about without a keyboard, for a phone that was laid on its side while the user writes. Upright, a window as wide as
 /// the screen can still be only a part of it.
 const heightOnItsSide = width => Math.abs(Math.max(screen.width, screen.height) - width) < 1 ? Math.min(screen.width, screen.height) : undefined;
+/// After an iPhone was turned, the app in the Home Screen of iOS 27 often only hears of the bar above the keyboard, also for the next ones.
+/// This is the rest of it on the largest iPhone, on its side and upright.
+const uncounted = { lying: 224, upright: 347 };
+/// In the Home Screen. Only Safari has `standalone`, and an iPad is larger.
+const isIPhone = () => navigator.standalone === true && Math.min(screen.width, screen.height) < 500;
 const isWriting = () => document.activeElement?.matches("input, textarea, [contenteditable]") ?? false;
 
 export function followKeyboard() {
@@ -17,7 +22,7 @@ export function followKeyboard() {
 	const { visualViewport: view } = window;
 	/// The height without a keyboard, by the width, as the phone can be turned.
 	const heights = new Map();
-	let timers = [];
+	let timers = [], wasTurned = false;
 
 	const update = () => {
 		const { width, height, offsetTop, scale } = view;
@@ -27,17 +32,20 @@ export function followKeyboard() {
 
 		// The keyboard leaves the height of the page as it is in some versions of Safari, and not in others and Chrome.
 		const full = Math.max(isWriting() && (heights.get(width) ?? (hasFinger.matches && heightOnItsSide(width))) || root.clientHeight, height);
-		const hidden = isWriting() ? full - height : 0;
-		const hasKeyboard = hasFinger.matches && hidden > smallestKeyboard;
+		const counted = isWriting() ? full - height : 0;
+		// Older versions leave the page as it is, and count right.
+		const isMissing = wasTurned && isIPhone() && root.clientHeight < full && counted > 0 && counted <= smallestKeyboard;
+		const visible = isMissing ? height - (width > full ? uncounted.lying : uncounted.upright) : height;
+		const hasKeyboard = hasFinger.matches && (isMissing || counted > smallestKeyboard);
 
 		if (!isWriting()) heights.set(width, full);
 
 		// Without a field in use there is no keyboard, whatever Safari says.
-		root.style.setProperty("--height", `${isWriting() ? height : full}px`);
-		// Safari of iOS 16 lets the page be dragged after the keyboard is gone. Following that would move it against the finger.
-		root.style.setProperty("--top", `${hidden ? offsetTop : 0}px`);
+		root.style.setProperty("--height", `${isWriting() ? visible : full}px`);
+		// Safari also lets the page be dragged where it knows of no keyboard. Following that would move it against the finger.
+		root.style.setProperty("--top", `${counted > smallestKeyboard ? offsetTop : 0}px`);
 		root.toggleAttribute("data-keyboard", hasKeyboard);
-		root.toggleAttribute("data-low", hasKeyboard && height < smallestPage);
+		root.toggleAttribute("data-low", hasKeyboard && visible < smallestPage);
 	};
 	const updateSoon = () => {
 		timers.forEach(clearTimeout);
@@ -47,7 +55,10 @@ export function followKeyboard() {
 	view.addEventListener("resize", update);
 	view.addEventListener("scroll", update);
 	addEventListener("resize", updateSoon);
-	addEventListener("orientationchange", updateSoon);
+	addEventListener("orientationchange", () => {
+		wasTurned = true;
+		updateSoon();
+	});
 	// Not at once, as the next field can get the focus.
 	addEventListener("focusout", updateSoon);
 	update();
