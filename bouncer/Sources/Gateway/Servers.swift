@@ -173,7 +173,7 @@ extension Gateway {
 		let reader = server.reader
 
 		await server.session?.close()
-		await reader?.value(atMost: Self.longestEnd)
+		await reader?.value(atMost: longestEnd)
 	}
 
 	/// Returns the session, which still has to be closed.

@@ -61,7 +61,7 @@ public actor Gateway {
 	private(set) var isClosed = false
 	/// What a session has told waits in the memory, so this is only for a computer that is very busy. A client shall not hang when it ends,
 	/// and Docker only waits for 10 seconds.
-	static let longestEnd = Duration.seconds(5)
+	var longestEnd = Duration.seconds(5)
 	/// Everything is stored. From then on, the files may belong to the next gateway.
 	private(set) var isFinished = false
 	private var closing: Task<Void, Never>?

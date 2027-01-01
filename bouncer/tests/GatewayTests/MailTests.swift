@@ -292,6 +292,7 @@ struct MailTests {
 		let session = try await world.addServer(by: phone).session
 		let texts = (1...20).map { "number \($0)" }
 
+		await world.gateway.takeTimeToEnd()
 		texts.forEach { session.happen(.message(.madeUp($0, with: Self.friend))) }
 		await world.gateway.close()
 

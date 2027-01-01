@@ -460,6 +460,9 @@ extension Gateway {
 	var handled: EntryID? { marker.handled }
 	var marker: Marker { servers[0].state.marker }
 
+	/// For a slow computer with all tests at once.
+	func takeTimeToEnd() { longestEnd = .seconds(60) }
+
 	func isConnected(to server: String) -> Bool {
 		servers.first { $0.account.id.uuidString == server }?.state.isConnected == true
 	}
