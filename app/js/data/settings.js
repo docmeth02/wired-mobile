@@ -8,6 +8,8 @@ const defaults = {
 	keepDays: 30,
 	/// Whether pictures are only loaded with a tap and avatars not at all, and the connection is checked less often.
 	savesData: false,
+	/// Whether the public chat says who comes, goes and changes their name.
+	showsHappenings: true,
 	/// Where the user was, and what the first start has asked already.
 	place: undefined,
 	hasAskedForNotifications: false,

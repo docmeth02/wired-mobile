@@ -63,6 +63,7 @@ Fields that are missing are not known. Dates are seconds since 1970, with fracti
 - **Text:** `text`, and `style` as in the attribute "style" of Wired 1.2.
 - **Person:** `id` (a string, good as long as the person stays), `nick`, `login`, `status`, `isMember`, `isIdle`, `isAdmin`, `icon` (changes with the picture, to be asked for with `icon`), `conversation` (for members, and for guests as soon as there is one; until then the app sends to the `person`).
 - **Entry:** `key` (a string from the bouncer that never changes, also for lines that the server doesn't store), `id`, `kind` (`said`, `action`, `topic`, `post`, `deleted`), `nick`, `login`, `icon`, `date`, `text`, `style`, `isMember`, `isOwn`, `isForUser` (it answers the user or says the nick), `isEdited`, `answered`, `pictures`, `reactions` (`emoji`, `count`, `isOwn`). `icon` is only there if the bouncer knows one: that of somebody who is or was there, or of the profile of a member.
+- **Happening:** somebody who has come or gone, or has another name: `key` (a UUID), `kind` (`joined`, `left`, `renamed`), `nick`, `newNick` (only for `renamed`), `date`, `after` (the `key` of the line of the public chat before it, missing if there was none). Servers don't store it, so the bouncer keeps the last 50 of each server, as long as it has the line before them. The app keeps the last 200. It never counts as unread, and there is no notification for it. Who is there after a login has not joined.
 - **Picture:** `id`, `format`, `size`, `name`, `width`, `height`.
 - **Message:** `server`, `id` (a UUID), `mail` (always ascending), `kind` (`message`, `broadcast`, `page`), `conversation`, `person`, `isOwn`, `date`, `text`, `style`, `pictures`.
 - **Conversation:** a string from the bouncer. For a member it stays the same for ever, for a guest only as long as the guest is there, as anybody could take the same name. When the bouncer itself has connected again, it recognises guests only on servers that show it their addresses. Otherwise they get a new conversation, and `send` to the old one fails with `personIsGone`.
@@ -75,7 +76,7 @@ Fields that are missing are not known. Dates are seconds since 1970, with fracti
 
 ## Snapshot
 
-`servers`, each with the last 50 lines of its public chat in `lines`, `messages` and `chatLines` (those that this phone has not confirmed yet), `chats` (all private chats that are open, and those that have ended if there are lines of them in `chatLines`) and `readMessages` (an object with the last `mail` that was read for each conversation, also for each private chat), and `admin` as in the message `admin`. A private chat that is open for the phone but not among `chats` has ended. A server has all its fields here, also `people` and `boards`. When `store` of a server is another one than the phone knows, it deletes its entries of this server.
+`servers`, each with the last 50 lines of its public chat in `lines` and who came and went between them in `happenings`, `messages` and `chatLines` (those that this phone has not confirmed yet), `chats` (all private chats that are open, and those that have ended if there are lines of them in `chatLines`) and `readMessages` (an object with the last `mail` that was read for each conversation, also for each private chat), and `admin` as in the message `admin`. A private chat that is open for the phone but not among `chats` has ended. A server has all its fields here, also `people` and `boards`. When `store` of a server is another one than the phone knows, it deletes its entries of this server.
 
 ## Events
 
@@ -83,11 +84,12 @@ Each has `event`, and `server` if it belongs to one.
 
 | Event | Fields |
 |---|---|
-| `server` | `server` as above without `people`, `boards` and `lines`: a new one, or one whose name, address or state has changed, or what the user `may` do there |
+| `server` | `server` as above without `people`, `boards`, `lines` and `happenings`: a new one, or one whose name, address or state has changed, or what the user `may` do there |
 | `serverRemoved` | |
 | `people` | `people`, all of them after a login |
 | `joined`, `personChanged` | `person` |
 | `left` | `person` (only the id) |
+| `happened` | `happening`. Comes after `joined`, `personChanged` or `left`, which change the list of people. It belongs after all lines that came before this event |
 | `topic` | `topic` (`text`, `style`, `nick`, `date`) or `null` |
 | `said` | `entries`, new lines |
 | `edited` | `entries`, which take the place of those with the same `key` |

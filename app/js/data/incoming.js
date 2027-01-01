@@ -22,6 +22,9 @@ const entry = value => ({
 	pictures: list(value.pictures, picture), reactions: list(value.reactions, reaction),
 });
 
+/// Who has come, gone or changed their name between two lines.
+const happening = value => ({ ...value, key: String(value.key), kind: text(value.kind), nick: text(value.nick), newNick: optional(value.newNick, text), date: date(value.date) });
+
 const message = value => ({
 	...value, kind: text(value.kind), text: text(value.text), date: date(value.date), person: person(value.person ?? {}), pictures: list(value.pictures, picture),
 });
@@ -47,6 +50,7 @@ function present(value, parts) {
 
 const server = value => present({ ...value, name: text(value.name), address: text(value.address), login: text(value.login), state: state(value.state) }, {
 	topic: topic => optional(topic, topicOfChat), people: people => list(people, person), boards: boards => list(boards, board), lines: lines => list(lines, entry),
+	happenings: happenings => list(happenings, happening),
 	invitations: invitations => list(invitations, invitation), may: words,
 });
 
@@ -59,7 +63,7 @@ export const readEvent = body => present(body, {
 	server: value => typeof value === "object" ? server(value) : value, person: value => typeof value === "object" ? person(value) : value,
 	people: people => list(people, person), topic: topic => typeof topic === "object" ? optional(topic, topicOfChat) : topic, entries: entries => list(entries, entry),
 	message, boards: boards => list(boards, board), devices: devices => list(devices, device), text, name: text,
-	invitations: invitations => list(invitations, invitation), chat, line: chatLine,
+	invitations: invitations => list(invitations, invitation), chat, line: chatLine, happening,
 });
 
 const details = value => ({ ...value, client: text(value.client), onlineSince: optional(value.onlineSince, date), activeSince: optional(value.activeSince, date), address: text(value.address), host: text(value.host) });

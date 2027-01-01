@@ -1,6 +1,7 @@
 import { formatTime } from "../format.js";
 import { texts } from "../texts.js";
 import { Chat } from "../data/lists.js";
+import { isHappening } from "../data/model.js";
 import { bannerState, buildBanner } from "./banner.js";
 import { element, show, symbol, symbolButton } from "./dom.js";
 import { buildEntry } from "./entry.js";
@@ -45,7 +46,8 @@ export class ChatPage {
 			edit: entry => this.composer.edit(entry),
 			show: entry => this.showEntry(entry),
 		});
-		this.source = pendingAfter(app, this.lines, item => item.body.do === "say" && item.body.server === id, item => this.pendingEntry(item), () => this.marker);
+		this.source = pendingAfter(app, this.lines, item => item.body.do === "say" && item.body.server === id, item => this.pendingEntry(item), () => this.marker,
+			item => app.computers.settings.values.showsHappenings || !isHappening(item));
 		this.transcript = new Transcript({
 			source: this.source, keyOf: ({ key }) => key, explain: error => app.explain(error), atEnd: () => this.read(),
 			stateOf: entry => [entry.pending && unsentState(app, entry.pending), entry.answered !== undefined && this.actions.find(entry.answered)?.text, app.access.gaps.filling.has(entry.key)],
@@ -209,13 +211,13 @@ export function flash(node) {
 	setTimeout(() => node?.classList.remove("flash"), 1_500);
 }
 
-/// A list with a line before the first new one, and what was not sent yet at its end.
-export function pendingAfter(app, list, isOwn, build, marker = () => undefined) {
+/// A list with a line before the first new one, and what was not sent yet at its end. Without those that are not `isShown`.
+export function pendingAfter(app, list, isOwn, build, marker = () => undefined, isShown = () => true) {
 	const built = new WeakMap();
 
 	return {
 		get items() {
-			const { items } = list;
+			const items = list.items.filter(isShown);
 			const first = marker();
 			const place = first === undefined ? -1 : items.findIndex(({ id, key }) => id === first || key === first);
 			const pending = app.access.outbox.pending(items, isOwn);
@@ -227,7 +229,17 @@ export function pendingAfter(app, list, isOwn, build, marker = () => undefined) 
 			return [...place < 0 ? items : [...items.slice(0, place), newMarker, ...items.slice(place)], ...pending.map(item => built.get(item))];
 		},
 		get hasOlder() { return list.hasOlder; },
-		loadOlder: () => list.loadOlder(),
+		async loadOlder() {
+			const [first] = list.items;
+			const isSeen = () => list.items.slice(0, first && list.items.indexOf(first)).some(isShown);
+			let count;
+
+			// A part can have nothing that is shown.
+			do {
+				count = list.items.length;
+				await list.loadOlder();
+			} while (!isSeen() && list.items.length > count && list.hasOlder);
+		},
 	};
 }
 

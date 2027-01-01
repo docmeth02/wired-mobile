@@ -708,6 +708,10 @@ button:disabled, button[aria-disabled="true"] {
 	overflow-wrap: anywhere;
 }
 
+.happening + .happening {
+	padding-top: 0;
+}
+
 /* For screen readers and keyboards on a phone, and for the pointer elsewhere. */
 .entry .entry-menu {
 	position: absolute;

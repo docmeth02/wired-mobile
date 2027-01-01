@@ -483,3 +483,160 @@ test("a line that disappears moves nothing that somebody reads", using({}, async
 	await page.getByText("Deleted", { exact: true }).waitFor();
 	assert.ok(Math.abs(topOf(await visible(), third) - third.top) < 60);
 }));
+
+/// The last lines as they are on the page, each as its text or as what has happened.
+const lastLines = (page, count) => page.locator(".lines > *").evaluateAll((nodes, count) => nodes.slice(-count).map(node => (node.querySelector(".text") ?? node).textContent.trim()), count);
+
+test("says who comes, goes and changes their name, and nothing of it is unread", using({}, async ({ page, bouncer, world: { harbor } }) => {
+	const guest = { id: "pia-1", nick: "Pia", login: "guest", status: "", isMember: false, isIdle: false, isAdmin: false };
+
+	await page.getByText("It is you. The coat stays.").waitFor();
+	await wait(() => harbor.unread.count === 0, "the lines to be read");
+	await go(page, "#/harbor/messages");
+	bouncer.happen(harbor, "joined", guest);
+	bouncer.happen(harbor, "renamed", guest, "Pip");
+	bouncer.say(harbor, { nick: "Mira", text: "Hello Pip", isOwn: true });
+	bouncer.happen(harbor, "left", guest);
+	await sleep(300);
+	assert.equal(await page.locator(".tab-bar").getByRole("button", { name: /^Chat/ }).count(), 1);
+	assert.equal(await page.locator(".tab-bar").getByRole("button", { name: /^Chat/ }).locator(".badge").count(), 0, "something counts as unread");
+	await go(page, "#/harbor/chat");
+	await page.getByText("Pip has left").waitFor();
+	assert.deepEqual(await lastLines(page, 4), ["Pia has joined", "Pia is now known as Pip", "Hello Pip", "Pip has left"]);
+	assert.equal(await page.locator(".marker").count(), 0);
+
+	// It stays on the phone, also when the bouncer doesn't know it any more.
+	harbor.happenings = [];
+	await page.reload();
+	await page.getByText("Pip has left").waitFor();
+	assert.deepEqual(await lastLines(page, 4), ["Pia has joined", "Pia is now known as Pip", "Hello Pip", "Pip has left"]);
+}));
+
+for (const features of [["history", "changes"], []]) {
+	test(`what has happened while the app was closed is between the lines, ${features.length ? "with" : "without"} numbers`, using({
+		change: ({ harbor }) => {
+			if (!features.length) harbor.entries.forEach(entry => Object.assign(entry, { key: crypto.randomUUID(), id: undefined }));
+
+			harbor.features = features;
+		},
+	}, async ({ page, bouncer, world: { harbor } }) => {
+		const person = nick => ({ id: `${nick}-1`, nick, login: "guest", status: "", isMember: false, isIdle: false, isAdmin: false });
+		const expected = [];
+		const say = text => { bouncer.say(harbor, { nick: "Mira", text }); expected.push(text); };
+		const join = nick => { bouncer.happen(harbor, "joined", person(nick)); expected.push(`${nick} has joined`); };
+
+		join("Early");
+		say("One");
+
+		// More than the lines that are in memory.
+		for (let number = 1; number <= 70; number += 1) join(`Early ${number}`);
+
+		join("Ada");
+		await page.getByText("Ada has joined").waitFor();
+		await page.goto("about:blank");
+
+		for (let number = 1; number <= 20; number += 1) join(`Guest ${number}`);
+
+		say("Two");
+		join("Bea");
+		// The phone has missed events that are gone, so it gets a snapshot.
+		bouncer.events = [];
+		await page.goto(`${bouncer.address}#/harbor/chat`);
+		await page.getByText("Bea has joined").waitFor();
+		assert.deepEqual(await lastLines(page, 45), expected.slice(-45));
+
+		// The same order comes from the storage, and a second snapshot brings nothing twice.
+		bouncer.epoch = crypto.randomUUID();
+		await page.reload();
+		await page.getByText("Bea has joined").waitFor();
+		await sleep(300);
+		assert.deepEqual(await lastLines(page, 45), expected.slice(-45));
+	}));
+}
+
+test("who has come stays in order when the line before is deleted while the app is closed", using({}, async ({ page, bouncer, world: { harbor } }) => {
+	const person = nick => ({ id: `${nick}-1`, nick, login: "guest", status: "", isMember: false, isIdle: false, isAdmin: false });
+	const open = async () => {
+		bouncer.epoch = crypto.randomUUID();
+		await page.goto(`${bouncer.address}#/harbor/chat`);
+	};
+
+	bouncer.say(harbor, { nick: "Mira", text: "It stays." });
+
+	const { key } = bouncer.say(harbor, { nick: "Mira", text: "It goes." });
+
+	bouncer.happen(harbor, "joined", person("Ada"));
+	await page.getByText("Ada has joined").waitFor();
+	await page.goto("about:blank");
+	harbor.entries = harbor.entries.filter(entry => entry.key !== key);
+	harbor.happenings.forEach(happening => { happening.after = harbor.entries.at(-1).key; });
+	bouncer.happen(harbor, "joined", person("Bea"));
+	await open();
+	await page.getByText("Bea has joined").waitFor();
+	await page.getByText("It goes.").waitFor({ state: "detached" });
+	assert.deepEqual(await lastLines(page, 3), ["It stays.", "Ada has joined", "Bea has joined"]);
+
+	// One whose line this phone doesn't have is too old for it, and not the newest.
+	await page.goto("about:blank");
+	harbor.happenings.push({ key: crypto.randomUUID(), kind: "joined", nick: "Old", date: bouncer.now(), after: "1" });
+	await open();
+	await entry(page, "It stays.").waitFor();
+	await sleep(300);
+	assert.deepEqual(await lastLines(page, 3), ["It stays.", "Ada has joined", "Bea has joined"]);
+}));
+
+test("the newest line goes when it was deleted while the app was closed", using({
+	// All of them are in a snapshot, so nothing else is missing in it.
+	change: ({ harbor }) => { harbor.entries = harbor.entries.slice(-20); },
+}, async ({ page, bouncer, world: { harbor } }) => {
+	bouncer.say(harbor, { nick: "Mira", text: "It stays." });
+	bouncer.say(harbor, { nick: "Mira", text: "It goes." });
+	await page.getByText("It goes.").waitFor();
+	await page.goto("about:blank");
+	harbor.entries.pop();
+	bouncer.epoch = crypto.randomUUID();
+	await page.goto(`${bouncer.address}#/harbor/chat`);
+	await page.getByText("It stays.").waitFor();
+	await page.getByText("It goes.").waitFor({ state: "detached" });
+	assert.deepEqual(await lastLines(page, 1), ["It stays."]);
+}));
+
+test("who comes before the first line makes no gap", using({}, async ({ page, bouncer, world: { harbor: server } }) => {
+	// As on a server that was just added.
+	await page.goto("about:blank");
+	Object.assign(server, { entries: [], store: "another", happenings: [], unread: { count: 0 } });
+	bouncer.epoch = crypto.randomUUID();
+	await page.goto(`${bouncer.address}#/${server.id}/chat`);
+	await page.locator(".transcript").waitFor();
+	await wait(async () => await page.locator(".lines > *").count() === 0, "the lines of the old store to go");
+	bouncer.happen(server, "joined", { id: "ada-1", nick: "Ada", login: "guest", status: "", isMember: false, isIdle: false, isAdmin: false });
+	await page.getByText("Ada has joined").waitFor();
+	bouncer.say(server, { nick: "Mira", text: "The first one" });
+	await page.getByText("The first one").waitFor();
+	await sleep(300);
+	assert.deepEqual(await lastLines(page, 5), ["Ada has joined", "The first one"]);
+}));
+
+test("who comes and goes can be hidden, and older lines are still found", using({}, async ({ page, bouncer, world: { harbor } }) => {
+	const guest = { id: "pia-1", nick: "Pia", login: "guest", status: "", isMember: false, isIdle: false, isAdmin: false };
+
+	await page.getByText("It is you. The coat stays.").waitFor();
+
+	for (let count = 0; count < 100; count += 1) {
+		bouncer.happen(harbor, "joined", guest);
+		bouncer.happen(harbor, "left", guest);
+	}
+
+	bouncer.say(harbor, { nick: "Mira", text: "It was quiet." });
+	await page.getByText("It was quiet.").waitFor();
+	assert.ok(await page.locator(".happening").count() > 0);
+	await go(page, "#/harbor/more");
+	await page.getByRole("switch", { name: /Who Comes and Goes/, checked: true }).click();
+	await wait(() => page.evaluate(async () => (await (await import("/js/data/storage.js")).phoneStore.get("settings"))?.showsHappenings === false), "the setting to be stored");
+	await page.reload();
+	await page.getByRole("switch", { name: /Who Comes and Goes/, checked: false }).waitFor();
+	await go(page, "#/harbor/chat");
+	await page.getByText("It was quiet.").waitFor();
+	await page.getByText("It is you. The coat stays.").waitFor();
+	assert.equal(await page.locator(".happening").count(), 0);
+}));

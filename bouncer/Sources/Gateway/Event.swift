@@ -9,6 +9,7 @@ enum Event {
 	case joined(PersonBody)
 	case personChanged(PersonBody)
 	case left(String)
+	case happened(HappeningBody)
 	case topic(ChatTopicBody?)
 	case said([EntryBody])
 	case edited([EntryBody])
@@ -48,7 +49,7 @@ enum Event {
 /// An event as phones get it.
 struct EventBody: Encodable {
 	private enum Key: String, CodingKey {
-		case event, server, people, person, topic, entries, keys, count, first, message, conversation, upTo, invitations, chat, line,
+		case event, server, people, person, topic, entries, keys, count, first, message, conversation, upTo, invitations, chat, line, happening,
 			boards, board, entry, summary, text, name, devices, list
 	}
 
@@ -81,6 +82,9 @@ struct EventBody: Encodable {
 		case .left(let person):
 			try name("left")
 			try body.encode(person, forKey: .person)
+		case .happened(let happening):
+			try name("happened")
+			try body.encode(happening, forKey: .happening)
 		case .topic(let topic):
 			try name("topic")
 			// Also if there is none.

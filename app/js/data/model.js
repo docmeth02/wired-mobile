@@ -4,8 +4,11 @@ import { announce } from "./changes.js";
 import { readEvent, readSnapshot } from "./incoming.js";
 import { lastOf } from "./storage.js";
 
-/// How many lines are in memory without anybody having asked for more.
+/// How many lines are in memory without anybody having asked for more. A snapshot has less, so that what is known of it is found here. Who
+/// has come and gone between them doesn't count.
 const tailLength = 60;
+/// Of those who have come and gone, so many are kept for each server.
+const maximumHappenings = 200;
 /// Nobody has all lines of a busy server in memory. Those before are in the storage.
 const maximumTail = 400;
 /// A gap leaves so much room in the order of the lines for those that are missing in it.
@@ -17,6 +20,11 @@ const isWholeServer = ({ id, state }) => Boolean(id && state);
 const isWholeConversation = ({ id, person, chat, last, unread }) => Boolean(id && (person || chat) && last && unread);
 /// What somebody has written in a private chat, and not what has happened there.
 const isWritten = ({ kind }) => !["joined", "left", "declined", "ended"].includes(kind);
+
+/// Whether it is no line of the public chat, but somebody who has come, gone or changed their name.
+export const isHappening = ({ kind }) => ["joined", "left", "renamed"].includes(kind);
+
+const isLine = line => !isHappening(line);
 
 /// Whether a private chat goes on.
 export const isActive = ({ chat }) => Boolean(chat && !chat.ended);
@@ -80,7 +88,14 @@ export class Model {
 	}
 
 	async loadTail(server) {
-		this.tails.set(server, await this.storedLines(server, tailLength));
+		let tail = [], part;
+
+		do {
+			part = await this.storedLines(server, tailLength, tail[0]?.order);
+			tail = [...part, ...tail];
+		} while (part.length === tailLength && tail.filter(isLine).length < tailLength);
+
+		this.tails.set(server, tail);
 	}
 
 	/// Something is missing here, so the bouncer shall say how everything is, and not only what is new.
@@ -105,7 +120,7 @@ export class Model {
 		this.advance(have);
 		gone.forEach(id => this.removeServer(id));
 
-		for (const { lines = [], ...server } of servers) {
+		for (const { lines = [], happenings = [], ...server } of servers) {
 			const known = this.servers.get(server.id);
 
 			if (this.hasOtherStore(server, known)) {
@@ -115,6 +130,7 @@ export class Model {
 			// Nobody knows what was said between the last line here and the first one that comes now.
 			this.setServer({ ...server, store: server.store ?? known?.store, mayMissLines: true, hasDoubts: known?.hasDoubts });
 			this.addLines(server.id, lines, false);
+			this.addHappenings(server.id, happenings, lines[0]?.key);
 		}
 
 		// Also those of servers that had gone before, when the app was closed in between.
@@ -185,6 +201,10 @@ export class Model {
 	onLeft({ server, person }) {
 		// It is only the identifier here.
 		this.changeServer(server, { people: this.peopleOf(server).filter(({ id }) => id !== person) }, "people");
+	}
+
+	onHappened({ server, happening }) {
+		this.addHappenings(server, [{ ...happening, after: this.tailOf(server).at(-1)?.key }]);
 	}
 
 	onTopic({ server, topic }) {
@@ -342,14 +362,14 @@ export class Model {
 
 		if (entries.length && this.servers.get(server)?.mayMissLines) {
 			// What the bouncer has goes back to a line that is here, so nothing is between.
-			const isConnected = !tail.length || entries.some(({ key, id }) => places.has(key) || id <= last);
+			const isConnected = !tail.some(isLine) || entries.some(({ key, id }) => places.has(key) || id <= last);
 
 			if (!isConnected) added.push(this.makeGap(server, last, entries[0]));
 
 			// Those that don't come now can have changed meanwhile, or were deleted.
 			const keys = new Set(entries.map(({ key }) => key));
 
-			hasDoubts = tail.some(({ id, key }) => id < entries.at(-1).id && !keys.has(key));
+			hasDoubts = tail.some(({ id, key }) => id !== undefined && !keys.has(key));
 			this.changeServer(server, { mayMissLines: false, hasDoubts: hasDoubts || this.servers.get(server).hasDoubts });
 		}
 
@@ -393,6 +413,62 @@ export class Model {
 		this.storeLine(server, line);
 	}
 
+	/// In their order, each behind the line that it names. Those without one were before `first`, or there are no lines.
+	addHappenings(server, happenings, first) {
+		const tail = [...this.tailOf(server)];
+		const shown = new Set([...this.openLists].filter(list => list.isChatOf?.(server)).flatMap(({ items }) => items.map(({ key }) => key)));
+		const placeOf = wanted => tail.findIndex(({ key }) => key === wanted);
+		let place = 0;
+
+		for (const { after, ...happening } of happenings.filter(isHappening)) {
+			const known = placeOf(happening.key), line = after ?? first;
+
+			if (known >= 0) {
+				place = known + 1;
+			} else if (shown.has(happening.key)) {
+				// It is among the older ones that the user has loaded.
+				continue;
+			} else if (line === undefined) {
+				place = tail.push(happening);
+			} else if (placeOf(line) >= 0) {
+				place = Math.max(place, placeOf(line) + (after === undefined ? 0 : 1));
+
+				// What had happened there before the bouncer was started again.
+				while (after !== undefined && tail[place] && isHappening(tail[place])) place += 1;
+
+				tail.splice(place, 0, happening);
+				place += 1;
+			}
+		}
+
+		this.giveOrder(server, tail);
+		this.tails.set(server, tail);
+
+		const old = tail.filter(isHappening).slice(0, -maximumHappenings);
+
+		if (old.length) this.removeLines(server, old.map(({ key }) => key));
+
+		this.shorten(server);
+		this.writer.setSession(this.session);
+		announce("lines");
+	}
+
+	/// To those of `tail` that are new. Several in a row share the room evenly, as halving it for each would soon use it up.
+	giveOrder(server, tail) {
+		for (let start = 0; start < tail.length; start += 1) {
+			if (tail[start].order !== undefined) continue;
+
+			const count = tail.slice(start).findIndex(({ order }) => order !== undefined);
+			const next = tail[start + count]?.order, last = tail[start - 1]?.order ?? next - 1;
+
+			// Without a next one, they are the newest.
+			for (let index = 0; index < (count < 0 ? 1 : count); index += 1) {
+				tail[start + index] = { ...tail[start + index], order: count < 0 ? this.nextOrder() : last + (next - last) * (index + 1) / (count + 1) };
+				this.storeLine(server, tail[start + index]);
+			}
+		}
+	}
+
 	/// Between the line with the number `after` and the next one, if they have numbers. Nobody can fill it otherwise.
 	makeGap(server, after, { id: before, date, key }) {
 		const gap = { key: `gap ${key}`, kind: "gap", after, before: after === undefined ? undefined : before, date, order: this.nextOrder(gapRoom) };
@@ -428,7 +504,9 @@ export class Model {
 		const tail = this.tailOf(server);
 
 		if (tail.length > maximumTail && ![...this.openLists].some(list => list.isChatOf?.(server))) {
-			this.tails.set(server, tail.slice(-tailLength));
+			let count = 0;
+
+			this.tails.set(server, tail.slice(Math.max(0, tail.findLastIndex(line => isLine(line) && (count += 1) === tailLength))));
 		}
 	}
 
